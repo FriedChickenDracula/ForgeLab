@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.wasm binary
+*.webp binary
+*.zip binary
+dist/runtime/* -text linguist-vendored=true
+dist/runtime/mes-worker.js text eol=lf linguist-vendored=false
+tooling/package-lock.json linguist-generated=true

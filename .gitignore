@@ -1,0 +1,37 @@
+# Local tools and operating system files
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+coverage/
+playwright-report/
+test-results/
+
+# Credentials and private deployment state
+.openai/
+.env
+.env.*
+*.pem
+*.p12
+*.key
+.npmrc
+.netrc
+credentials*.json
+
+# Local exports, student work, and hardware captures
+private/
+downloads/
+*.csv
+*.tsv
+*.xlsx
+*.pdf
+*.zip
+!dist/runtime/python_stdlib.zip
+*.tar.gz
+ForgeLab_*
+工栈_*
