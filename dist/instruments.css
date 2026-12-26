@@ -1,0 +1,214 @@
+/* Controls shared by the PI, CAN and MES workbenches */
+.instrument:has(.sx-work,.mes-lab){container:workbench / inline-size}
+.instrument :is(.sx-work,.mes-grid){
+  display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);
+  align-items:start;gap:clamp(12px,1.65vw,22px)
+}
+.instrument .mes-grid{grid-template-columns:minmax(320px,.78fr) minmax(0,1.12fr)}
+.instrument :is(.sx-work,.mes-grid)>.panel{
+  min-width:0;padding:clamp(18px,2vw,26px);container:lab-panel / inline-size
+}
+.instrument :is(.sx-work,.mes-grid) .section-row{flex-wrap:wrap;gap:6px 12px}
+.instrument :is(.sx-work,.mes-grid) p{
+  margin-top:12px;color:#c1c6ce;font-size:.945rem;line-height:1.78;overflow-wrap:anywhere
+}
+.instrument :is(.sx-work,.mes-grid) .actions{margin-top:16px;gap:6px 16px}
+.instrument :is(.sx-work,.mes-grid) .link{min-height:36px;font-size:.92rem}
+.instrument :is(.sx-work,.mes-grid) details{margin-top:16px;padding:14px 0 0}
+.instrument :is(.sx-work,.mes-grid) details p{color:#b6bec7}
+.instrument :is(.sx-work,.mes-grid) details+details{margin-top:13px}
+.instrument :is(.sx-work,.mes-grid) .presets{margin-top:16px;gap:8px}
+.instrument :is(.sx-work,.mes-grid) .presets button{min-height:37px;padding:6px 13px}
+.instrument :is(.sx-tabs,.mes-lab>.presets){margin-bottom:16px;gap:8px}
+.instrument :is(.sx-tabs,.mes-lab>.presets) button{min-height:42px;padding:8px 17px;font-size:.95rem}
+.instrument :is(.sx-work,.mes-grid) [role=status]:empty{display:none}
+.instrument :is(.sx-work,.mes-grid) [role=status]:not(:empty){
+  font-size:.93rem;line-height:1.75;overflow-wrap:anywhere;
+  border-radius:7px;border-left:3px solid #eca663;margin-top:15px;
+  padding:10px 13px;background:#30271e;color:#ffd6a6
+}
+.instrument #canStatus:not(:empty):not(.oktext){
+  background:#1e2933;color:#bddaef;border-color:#77adda
+}
+.instrument :is(.sx-work,.mes-grid) [role=status].oktext:not(:empty){
+  background:#222b21;color:#d3e9b8;border-color:#93b56d
+}
+.instrument .mes-grid #mesFeedback:has(button){padding:0;background:none;border:none}
+.instrument .mes-grid #mesFeedback .link{color:var(--accent)}
+
+/* PI controller and dual trace */
+.instrument #piPlot{
+  margin:17px 0 12px;background:#101417;border:1px solid #333a3f;
+  border-radius:10px;overflow:hidden;padding:7px 5px
+}
+.instrument #piPlot svg{width:100%;height:auto;overflow:visible}
+.instrument #piPlot text{font:15px var(--mono);fill:#bac3cf}
+.instrument #piPlot text[x="384"]{fill:#f6b87f}
+.instrument #piPlot text[x="50"]{fill:#c3e597}
+.instrument .pi-pane .sx-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.instrument .pi-pane .sx-key span{
+  display:inline-flex;align-items:center;gap:7px;font-size:.88rem;color:#c4cad2
+}
+.instrument .pi-pane .sx-key span::before{content:"";width:17px;border-top:3px solid var(--accent)}
+.instrument .pi-pane .sx-key span:nth-child(2)::before{border-color:#68afff}
+.instrument .pi-pane #piBase::before{border-top:2px dashed #bbc2cc}
+.instrument #piBase:empty{display:none}
+.instrument .pi-pane input{accent-color:var(--accent)}
+.instrument .pi-pane input[type=range]{display:block;min-width:0;width:100%;height:26px}
+.instrument #piTime{margin:13px 0 8px}
+.instrument #piValues{
+  border-radius:8px;padding:12px 14px;font:.915rem/1.95 var(--mono);
+  background:#101417;color:#dae0e7;overflow-wrap:anywhere
+}
+.instrument .sx-settings label{
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;
+  margin-top:15px;color:#dce1e8;font-size:.96rem
+}
+.instrument .pi-pane .sx-settings label{cursor:pointer}
+.instrument .pi-pane output{font:600 1.05rem/1.5 var(--mono);color:var(--accent);margin-left:auto}
+.instrument #piGuard{width:18px;height:18px;cursor:pointer}
+.instrument #piScore{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;overflow:hidden;
+  background:var(--border);border:1px solid var(--border);border-radius:10px;margin:19px 0
+}
+.instrument #piScore>div{padding:12px 15px;background:#121518}
+.instrument #piScore b{display:block;margin-top:4px;font:600 1.15rem/1.45 var(--mono);letter-spacing:-.02em}
+.instrument .pi-pane [data-pickpi]{flex:auto}
+.instrument #piTest{width:100%}
+
+/* CAN arbitration. All twelve columns share the same four row heights. */
+.instrument .can-cols{
+  --bit-row:42px;--node-a:#8bc6ff;--node-b:#ffc285;
+  display:grid;grid-auto-flow:column;grid-template-columns:40px repeat(11,minmax(0,1fr));
+  grid-template-rows:repeat(4,var(--bit-row));gap:0 5px;
+  padding:10px 11px 10px 5px;margin:19px 0;
+  background:#101417;border:1px solid #30373e;border-radius:10px;
+  font:600 1.04rem/1 var(--mono);text-align:center
+}
+.instrument .can-cols strong{grid-column:1;display:grid;place-items:center;font-size:.89rem;font-weight:600;line-height:1.3}
+.instrument .can-cols strong:first-child{grid-row:1;color:var(--muted);font-size:.85rem}
+.instrument .can-cols strong:nth-child(2){grid-row:2}
+.instrument .can-cols strong:nth-child(3){grid-row:3}
+.instrument .can-cols strong:nth-child(4){grid-row:4;font-size:.88rem}
+.instrument .can-cols button{
+  display:grid;grid-row:1 / span 4;grid-template-rows:repeat(4,var(--bit-row));
+  min-width:0;padding:0;border:0;border-radius:6px;background:#1b2025;
+  box-shadow:inset 0 0 0 1px #30373c;position:relative;outline-offset:1px
+}
+.instrument .can-cols button>*{display:grid;place-items:center;line-height:1}
+.instrument .can-cols button small{font-weight:400;color:#aab4be}
+.instrument .can-cols :is(strong,b):nth-child(2){color:var(--node-a)}
+.instrument .can-cols :is(strong,b):nth-child(3){color:var(--node-b)}
+.instrument .can-cols :is(strong,b):nth-child(4){color:var(--accent);border-top:1px solid #39413d}
+.instrument .can-cols button:hover{background:#2d353d}
+.instrument .can-cols button.now::after{
+  content:"";position:absolute;top:0;left:17%;right:17%;border-top:3px solid #e5edf6;border-radius:2px
+}
+.instrument .can-cols button.now small{color:white;font-weight:700}
+.instrument .can-cols button[aria-pressed=true]{
+  background:#2a3422;box-shadow:inset 0 0 0 1.5px var(--accent)
+}
+.instrument .can-cols button[aria-pressed=true] small{color:var(--accent)}
+.instrument .can-log{
+  margin:17px 0 12px;border:1px solid #343b41;border-radius:9px;
+  background:#111518;overflow:hidden
+}
+.instrument .can-log>*{
+  display:grid;grid-template-columns:1fr .78fr .75fr 1.26fr;
+  align-items:center;column-gap:6px;padding:10px 15px;
+  width:100%;text-align:left;white-space:nowrap
+}
+.instrument .can-log>div{background:#23292e;font-size:.86rem;color:#b7c1cc}
+.instrument .can-log button{
+  min-height:43px;border-top:1px solid #282e33;font:.96rem/1.45 var(--mono);color:#d6dbe1;
+  outline-offset:-3px
+}
+.instrument .can-log button span:last-child{color:#97c6f7;word-spacing:.16em}
+.instrument .can-log button:hover{background:#22292e}
+.instrument .can-log button[aria-pressed=true]{
+  background:#253121;color:var(--accent);box-shadow:inset 3px 0 var(--accent)
+}
+.instrument .can-log button[aria-pressed=true] span:last-child{color:inherit}
+.instrument .sx-settings input[type=number]{
+  flex:1 1 120px;max-width:65%;margin-left:auto;min-width:0;padding:10px 12px;
+  background:#101417;border:1px solid #3e474e;border-radius:7px;font:1rem/1.4 var(--mono)
+}
+.instrument .sx-settings [data-win]{flex:1}
+.instrument .sx-settings>p+p{
+  margin-top:16px;background:#121619;border-radius:8px;
+  padding:11px 14px;font:.91rem/1.95 var(--mono);color:#b9dbfa
+}
+
+/* MES source tables, editable query and results */
+.instrument .mes-grid small{display:block;margin-top:11px}
+.instrument .mes-grid [data-tbl]{font-family:var(--mono);flex:auto}
+.instrument .mes-over{
+  max-width:100%;overflow:auto;max-height:360px;margin-top:10px;
+  border:1px solid #343b41;border-radius:9px;scrollbar-color:#515962 #111518
+}
+.instrument .mes-over table{
+  background:#111518;width:100%;border-collapse:separate;border-spacing:0;
+  font:.915rem/1.5 var(--mono);color:#dbe0e5;text-align:left
+}
+.instrument .mes-over :is(th,td){padding:10px 14px;white-space:nowrap;text-align:left}
+.instrument .mes-over th{
+  position:sticky;top:0;background:#242b30;color:#c1cbd5;font-weight:600;z-index:1
+}
+.instrument .mes-over td{border-top:1px solid #292e33}
+.instrument .mes-over td:first-child{color:#a4d1fc}
+.instrument .mes-over tbody tr:nth-child(even){background:#171b1f}
+.instrument .mes-over tbody tr:hover{background:#242e31}
+.instrument #mesResult:not(:empty){margin-top:19px}
+.instrument #mesResult td:first-child{color:#c4e5a0}
+.instrument #mesQuery{
+  display:block;width:100%;min-height:150px;max-height:70vh;margin-top:14px;
+  padding:15px 17px;resize:vertical;tab-size:2;caret-color:var(--accent);
+  font:.96rem/1.65 var(--mono);background:#101417;color:#d7e7f6;
+  border:1px solid #414b54;border-radius:9px;scrollbar-color:#515962 #101417
+}
+.instrument #mesQuery:focus{border-color:#8ea965;outline-offset:1px}
+.instrument .mes-lab .source-code{margin:10px 0 0;min-width:0}
+.instrument .mes-lab pre{max-width:100%;overflow:auto;margin:0}
+
+/* Adapt to embedded panels as well as full-width pages. */
+@media(max-width:940px){
+  .instrument :is(.sx-work,.mes-grid){grid-template-columns:minmax(0,1fr)}
+}
+@container workbench (max-width:800px){
+  .instrument :is(.sx-work,.mes-grid){grid-template-columns:minmax(0,1fr)}
+}
+@container workbench (max-width:530px){
+  .instrument :is(.sx-work,.mes-grid)>.panel{padding:16px 14px;border-radius:12px}
+  .instrument :is(.sx-tabs,.mes-lab>.presets){gap:6px;margin:0 0 12px}
+  .instrument :is(.sx-tabs,.mes-lab>.presets) button{flex:auto;padding:7px 9px;font-size:.885rem}
+}
+@container lab-panel (max-width:480px){
+  .instrument .can-cols{--bit-row:37px;gap:0 3px;padding:8px 6px 8px 0;grid-template-columns:36px repeat(11,minmax(0,1fr))}
+  .instrument .can-cols button{font-size:.92rem;border-radius:4px}
+  .instrument .can-cols button small{font-size:.78rem}
+  .instrument .can-cols strong:nth-child(4){font-size:.8rem}
+  .instrument .can-log>*{padding-inline:10px;gap:4px}
+  .instrument .can-log button{font-size:.86rem}
+  .instrument .can-log button span:last-child{word-spacing:normal}
+  .instrument :is(.sx-work,.mes-grid) .actions{gap:6px 13px}
+  .instrument #piPlot text{font-size:18px}
+  .instrument #piPlot{padding:8px 9px}
+  .instrument #piValues{font-size:.86rem;padding:10px 12px}
+  .instrument .mes-over :is(td,th){padding:9px 10px}
+  .instrument .mes-over table{font-size:.85rem}
+  .instrument #mesQuery{font-size:1rem;padding:12px}
+}
+@container lab-panel (max-width:360px){
+  .instrument :is(.sx-work,.mes-grid) h3{font-size:1.05rem}
+  .instrument .can-cols{--bit-row:35px;gap:0 2px;grid-template-columns:30px repeat(11,minmax(0,1fr));padding-right:4px}
+  .instrument .can-cols button small{font-size:.73rem}
+  .instrument .can-log>*{padding-inline:8px;grid-template-columns:1fr .7fr .64fr 1.18fr}
+  .instrument .can-log button{font-size:.8rem}
+  .instrument #piScore>div{padding:9px 10px}
+  .instrument #piScore b{font-size:1rem}
+  .instrument #piPlot{padding-inline:11px}
+  .instrument #piPlot text{font-size:20px}
+  .instrument .mes-over :is(td,th){padding:8px 7px}
+  .instrument .mes-over table{font-size:.8rem}
+  .instrument .mes-grid [data-tbl]{padding:7px 9px}
+}

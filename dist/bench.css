@@ -1,0 +1,39 @@
+
+.studio-page .run-tabs{gap:clamp(13px,1.6vw,24px);white-space:nowrap}
+.studio-page #bench{font-size:.925rem;overflow-wrap:anywhere;scrollbar-gutter:stable}
+#bench .fb-title,#bench .fb-bar,#bench .fb-row,#bench .fb-actions,#bench .fb-presets{display:flex;gap:8px;align-items:center}
+#bench .fb-title,#bench .fb-bar{justify-content:space-between}
+#bench .fb-title{font-size:1rem}
+#bench .fb-title button{font:500 .91rem var(--mono);gap:6px;color:var(--accent)}
+#bench p{line-height:1.55}
+#bench .fb-desc{margin:6px 0 12px}
+#bench .fb-presets{gap:6px;flex-wrap:wrap}
+#bench .fb-presets button{background:#25292f;border:1px solid var(--border);color:#dce0e4;font-size:.85rem;padding:5px 8px;border-radius:6px}
+#bench .fb-presets button[aria-pressed=true]{color:var(--accent);background:#242c1e;border-color:#4d6333}
+#bench .fb-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#bench .fb-fields.iot{grid-template-columns:minmax(0,1fr)}
+#bench .fb-fields.industrial{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(88px,1.1fr)}
+#bench label{min-width:0;font-size:.865rem;color:#c9ced2}
+#bench input,#bench select{display:block;width:100%;min-width:0;margin-top:4px;background:#101316;color:var(--fg);border:1px solid #3d4349;border-radius:7px;height:38px;padding:4px 7px;font:1rem var(--mono)}
+#bench select{font-family:inherit}
+#bench .fb-preview{padding:10px 12px;border-radius:8px;background:#101316;margin-bottom:12px;border:1px solid #2b3036}
+#bench code{font-size:.925rem;color:#d0dbec;white-space:pre-wrap;overflow-wrap:anywhere;display:block}
+#bench .fb-preview small{display:block;margin-top:4px;line-height:1.55}
+#bench .fb-actions{flex-wrap:wrap}
+#bench .fb-actions button{flex:1;white-space:nowrap;justify-content:center;padding-inline:8px}
+#fbMessage{font-size:.91rem;color:#d0d5da;white-space:pre-wrap}
+#fbMessage:not(:empty){margin-top:10px}
+#bench .fb-bar{border-top:1px solid var(--border);padding-top:13px;margin-top:16px}
+#bench .fb-list{margin:10px 0 12px}
+#bench .fb-row{border-bottom:1px solid var(--border);padding:8px 0}
+#bench [data-load]{flex:1;min-width:0;text-align:left}
+#bench [data-remove]{width:36px;height:36px}
+#bench button[data-fill]:enabled:hover,#bench button[data-remove]:enabled:hover,#bench button[data-load]:hover code{color:var(--accent)}
+#bench small{font-size:.84rem}
+@media(max-width:610px){
+ .studio-page .run-tabs{font-size:.92rem;gap:14px;padding-inline:12px}
+ #bench .fb-fields.industrial{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #bench .fb-fields.industrial label:last-child{grid-column:1/-1}
+ #bench .fb-presets button{min-height:36px}
+}
+

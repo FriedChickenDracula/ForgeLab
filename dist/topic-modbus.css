@@ -1,0 +1,45 @@
+
+.mb-course{--mbstroke:#383f46;--mbdark:#111418;line-height:1.6;margin:18px 0;min-width:0}
+.mb-course .mb-top,.mb-course .mb-head,.mb-course .mb-row,.mb-course .mb-actions,.mb-course .mb-options,.mb-course .mb-samples,.mb-course .mb-eq>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px}
+.mb-course .mb-top span,.mb-course .mb-success,.mb-course .mb-result strong{color:var(--accent)}
+.mb-course .mb-tabs,.mb-course .mb-chassis,.mb-course .mb-grid,.mb-course .mb-summary{display:grid;gap:9px;grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0}
+.mb-course .mb-tabs button,.mb-course .mb-side button,.mb-course .mb-summary button{border:1px solid var(--mbstroke);border-radius:8px;background:#22262c;padding:9px 12px;min-height:40px;font-size:.94rem;overflow-wrap:anywhere}
+.mb-course button[aria-pressed=true]{border-color:#9cbc5d;background:#293420;color:var(--accent)}
+.mb-course button:not(:disabled):hover{border-color:#abc882}
+.mb-course .mb-task{color:#d4dce3}
+.mb-course .mb-chassis{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;margin:18px 0}
+.mb-course .mb-side,.mb-course .mb-result{padding:clamp(16px,1.65vw,25px);border-radius:14px;border:1px solid var(--mbstroke);background:#191c20;min-width:0}
+.mb-course .mb-head{margin-bottom:12px}
+.mb-course .mb-head strong{font:600 clamp(20px,2vw,27px)/1.5 var(--mono);overflow-wrap:anywhere}
+.mb-course .mb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mb-course .mb-grid button{display:grid;justify-items:center;gap:2px;padding:7px 2px}
+.mb-course .mb-grid code{font-weight:bold;font-size:1.1rem;letter-spacing:.05em}
+.mb-course .mb-grid .mb-picked{color:#ffd19a;border-color:#c69f73;background:#392e23}
+.mb-course .mb-ref{margin-bottom:16px;font-size:.95rem}
+.mb-course .mb-ref b{color:#efefef}
+.mb-course .mb-row{border-top:1px solid var(--mbstroke);padding:10px 0}
+.mb-course .mb-row b{font-size:.92rem;font-weight:500}
+.mb-course .mb-samples,.mb-course .mb-options{gap:6px}
+.mb-course .mb-samples button,.mb-course .mb-options button{padding:6px 10px;font-size:.89rem}
+.mb-course .mb-result{display:flex;flex-direction:column}
+.mb-course .mb-signal{background:var(--mbdark);border:1px solid #32383f;border-radius:12px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:17px 5px;flex:1;min-height:175px}
+.mb-course .mb-signal svg{width:min(220px,100%);margin-bottom:-4px}
+.mb-course .mb-bytes{display:flex;justify-content:center;align-items:center;width:min(220px,100%)}
+.mb-course .mb-word,.mb-course .mb-bytes>small{width:50%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center}
+.mb-course .mb-word small,.mb-course .mb-bytes>small{margin:5px 0}
+.mb-course .mb-word small{flex-basis:100%}
+.mb-course .mb-word>span{padding:6px;width:42%;background:#1b2c3d;border:1px solid #416789;color:#94cbff;font:600 1.08rem/1.5 var(--mono)}
+.mb-course .mb-word>span:nth-child(2){border-radius:6px 0 0 6px}.mb-course .mb-word>span:nth-child(3){border-radius:0 6px 6px 0;border-left:0}
+.mb-course .mb-c1>span{background:#332a20;border-color:#815f3a;color:#ffcf9a}
+.mb-course .mb-eq>div{border-top:1px solid #33383d;padding:9px 0}
+.mb-course .mb-eq>div:first-child{margin-top:8px;border-top:0}
+.mb-course .mb-eq code{overflow-wrap:anywhere;font-size:.94rem}
+.mb-course .mb-actions{justify-content:flex-start;gap:14px;margin:18px 0}
+.mb-course .mb-warn{color:#ffb67c}
+.mb-course .mb-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mb-course .mb-summary button{display:grid;gap:4px;text-align:left}
+.mb-course .mb-manual input{display:block;border:1px solid #4d5661;border-radius:9px;background:var(--mbdark);color:#eaeff4;font:500 1.1rem/1.5 var(--mono);padding:10px;width:100%;margin:9px 0 20px}
+.mb-course .mb-foot{margin-top:12px;font-size:.9rem}
+@media(max-width:940px){.mb-course .mb-chassis{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:650px){.mb-course .mb-tabs,.mb-course .mb-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.mb-course .mb-summary{grid-template-columns:1fr}.mb-course .mb-grid,.mb-course .mb-actions{gap:7px}.mb-course .mb-summary button{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.mb-course .mb-grid small,.mb-course .mb-grid span{font-size:.85rem}.mb-course .mb-options[aria-label="工程量倍率"]{grid-template-columns:repeat(3,1fr)}.mb-course .mb-options button{padding-inline:4px}.mb-course .mb-actions .btn{font-size:.88rem;padding-inline:10px}}
+
