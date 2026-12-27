@@ -79,13 +79,15 @@ const releaseSix=()=>[
   ['用整句检索','试试“车间断网后重复计件怎么查”。整句找不到时显示相关概念，个人笔记有独立搜索入口。','search']
  ]],
  ['在实验里定位偏差',[
-  ['改参数试算','13 篇问答提供 9 种试算。改参数、先预测、再核对，保留上一次结果作对照。试试短脉冲漏采，或比较 CAN 标识符。','guide/tools'],
+  ['改参数试算','14 篇问答提供 10 种试算。改参数、先预测、再核对，保留上一次结果作对照。试试短脉冲漏采，或比较 CAN 标识符。','guide/tools'],
   ['代码回放','把实验样本带回项目，或输入自己的工况。运行编辑器里的 Python，逐行对照并下载复测脚本。','replay/industrial'],
+  ['两轮差速小车','分别调整左右轮速，观察车头朝向、转弯半径和运动轨迹。再到巡线练习比较偏差。','guide/wheel-turn'],
   ['分拣工位','先按启动、松开、停止，比较直连和自保持。再追踪分拣队列，检查尾件离开后的输出。','plc'],
   ['温控调参','在 55 至 85 °C 之间调整目标，对照超调和受扰恢复。两关统一按 70 °C 验收。','workshop/pi'],
   ['生产追溯','查询生产工单的剩余件数，切换快照复核。再用长链、批次汇合、补录和空结果检查 SQL。','workshop/mes']
  ]],
  ['交给同伴复测',[
+  ['缺陷与验收','练习记录偶现问题，给界面性能设定可测量的验收条件。','guide/bug-report'],
   ['工程文档','把需求、接口、用例和运行输出连在一起。修改代码后，旧证据会标明需要复测。','docs/industrial'],
   ['交付包','在编程页下载 ZIP，解压后运行 python verify.py。可选附上自测用例、文档、日志和项目复盘。','studio/industrial'],
   ['可复查的作品','区分草稿与已导出作品。修改复盘或测试结果后，重新导出以更新记录。','portfolio/industrial'],
@@ -96,7 +98,7 @@ function changesPage(version){
  if(version==='4')return topicCatalog(true);
  if(version==='5')return aiHub(true);
  const current=!['2','3'].includes(version),isOld=version==='2',groups=current?releaseSix():isOld?updates:latestChanges();
- frame(`${crumbs([['home','学习首页'],[null,'版本记录']])}<div class="page-title"><div><h1>工栈 ForgeLab ${current?'6.0':isOld?'2.0':'3.0'}</h1><p>本版包含 ${groups.flatMap(g=>g[1]).length} 项改进。选择任意一项直接体验。</p></div>${current?link('updates/5','回顾 5.0',null,'secondary sm'):link(isOld?'updates':'updates/2',isOld?'返回最新版本':'回顾 2.0',null,'secondary sm')}</div>
+ frame(`${crumbs([['home','学习首页'],[null,'版本记录']])}<div class="page-title"><div><h1>工栈 ForgeLab ${current?'6.1':isOld?'2.0':'3.0'}</h1><p>本版包含 ${groups.flatMap(g=>g[1]).length} 项改进。选择任意一项直接体验。</p></div>${current?link('updates/5','回顾 5.0',null,'secondary sm'):link(isOld?'updates':'updates/2',isOld?'返回最新版本':'回顾 2.0',null,'secondary sm')}</div>
  <div class="change-grid">${groups.map(([title,items])=>`<section class="panel"><h2>${title}</h2>${items.map(([name,detail,loc])=>{const tag=loc==='search'?'button':'a';return `<${tag} ${tag==='button'?'data-act="search"':`href="#${loc}"`}><b>${escapeText(name)}</b><p>${escapeText(detail)}</p></${tag}>`}).join('')}</section>`).join('')}</div>`);
 }
 

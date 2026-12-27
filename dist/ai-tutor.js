@@ -1155,7 +1155,7 @@ const tutorActivities=(()=>{
   if(localTutor.sensitive(value))return {
    title:'请勿粘贴密钥或生产日志',
    body:'不要把接口密钥、账号口令、完整生产日志或客户资料发给我或外部模型。这次输入已隐藏，不会带入提问预览。',
-   hint:'改用虚构数据和最小复现步骤。确需使用单位材料时，先确认授权，删除凭据、个人信息、设备标识和内部地址，脱敏后再人工检查。已泄露的凭据请按单位流程处理。'
+   hint:'改用虚构数据和最小复现步骤。确需使用单位材料时，先确认授权，删除凭据、个人信息、设备标识和内部地址，脱敏后再人工检查。已泄露的凭据请按单位流程处理。保留排障所需的版本、相对时间、错误码和事件顺序。',link:['guide/log-minimum','用虚构日志练习']
   };
   if(/天气|气温|下雨|有雨|下雪|带伞|降雨/.test(q)&&/今天|明天|后天|这周|下周|实时|预报|带伞|几度|多少/.test(q))return {
    title:'没找到可用的实时天气资料',body:'本站只能解释课程中的测温和采样，不能查询当地天气预报。',hint:'请在气象服务里选择地点和日期。'
@@ -1384,7 +1384,7 @@ const tutorActivities=(()=>{
   };
   if(g.kind==='publish'){
    let body='用 MQTT 模拟传感器上报。发布端把温度值放进消息体，附上主题交给消息代理（Broker）。代理把消息转发给订阅规则匹配的接收端。这里用本机样例，不连接真实设备。';
-   let hint='在消息实验中把订阅过滤器设为 factory/line1/+/temp，再到「逐层检查一条主题」试发 factory/line1/motor1/temp。只把 line1 改成 line2，看接收状态如何变化。';
+   let hint='在消息实验中把订阅过滤器设为 factory/line1/+/temp，再到「逐层检查一条主题」输入 factory/line1/motor1/temp。只把 line1 改成 line2，看接收状态如何变化。';
    if(g.n===2){
     body='订阅过滤器和发布主题从左往右逐层比较，区分大小写。+ 只匹配一层，# 必须独占末层，可以匹配余下的零层或多层。';
     hint='在「逐层检查一条主题」填入过滤器和发布主题，对照第一个不匹配的层级。';
@@ -1777,7 +1777,8 @@ function tutorAsk(text='',direct=''){
   // “提示” or “项目” inside that title do not change its intent.
   const titleKey=s=>localTutor.clean(s).replace(/\s+|[?。.！!]+$/g,'');
   const lookup=freeText&&titleKey(normalized);
-  const selected=lookup&&articles.find(g=>titleKey(g.title)===lookup);
+  const topicKey=openQuestion&&(!base||!['practice','review','transfer','start'].includes(base.view))&&window.GuideDesk?.focus?.(normalized);
+  const selected=lookup&&(articles.find(g=>titleKey(g.title)===lookup)||topicKey&&articles.find(g=>g.slug===topicKey));
   if(selected)mode='lesson';
   const previousGuide=!selected&&base?.guide&&articles.find(g=>g.slug===base.guide);
   const continuing=previousGuide&&!route&&(result.kind==='follow'&&['intro','case','hint','lesson'].includes(mode)||
