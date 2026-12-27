@@ -12,6 +12,7 @@
    sections:[
     {heading:'给点表加上数据表这一列',text:'点表是设备数据的索引。Modbus 的数据模型分四类。线圈和离散输入的单个元素是一位，输入寄存器与保持寄存器的单个元素是一个 16 位字。两个表可以同时出现偏移 11，程序要同时记录表名和偏移，才能说明取了哪个数。'},
     {heading:'把编号还原为零基偏移',text:'本课约定保持寄存器从 40001 编起。首位 4 标记数据表，余下 0001 表示这一表的第 1 个元素。协议地址从 0 起算，所以 40012 对应第 12 个元素、偏移 11。厂商手册若已经列出零基偏移 11，直接使用 11。重复减 1 会错取相邻测点。'},
+    {heading:'收到异常码 02，先检查哪一段？',text:'Modbus 异常码 02 表示非法数据地址。先核对功能码和寄存器表，再核对编号是否已换成零基偏移，最后算末地址 = 起始偏移 + 读取数量 − 1。起点有效也可能跨出有效区，地址段内部还可能有空洞。例如某张离线点表只允许偏移 0 到 99，从 96 读 4 个正好到 99，读 5 个就越界。异常响应中的 02 与请求功能码 02 含义不同。参考应用协议第 7 节。'},
     {heading:'再把偏移换成数组下标',text:'这份快照只截取了 40011 到 40016，起始偏移为 10。转速的本地下标是 11 − 10 = 1。下标 0 的 17 是工位号。程序读错了数据，数值本身却仍在合法范围内。',code:`# Python · 仅使用本地快照
 snapshot = [17, 1450, 0xFFD6, 0xFFFF, 0, 8]
 start = 10
@@ -151,7 +152,7 @@ assert unpack_count(bytes.fromhex("00 02 00 01"), True) == 65538`},
     ${free()?`<label class="mb-manual">原始数据 · 偏移 10、11<input aria-label="两个十六进制字" autocomplete="off" spellcheck="false" maxlength="16" value="${d.custom}"></label>`:
     `<div class="mb-head"><b>保持寄存器</b><span class="mb-samples">${frames.map((_,i)=>`<button type="button" data-mb="frame:${i}" aria-pressed="${d.frame===i}">样本 ${'ABC'[i]}</button>`).join('')}</span></div>
      <small>40001 对应偏移 0。选择下方方格设置起始偏移。</small>
-     <div class="mb-grid">${words().map((w,i)=>`<button type="button" class="${c[1]>1&&c[0]===i+9?'mb-picked':''}" data-mb="0:${i}" aria-label="偏移 ${i+10}" aria-pressed="${c[0]===i+10}"><small>${40011+i}</small><code>${hex(w)}</code><span>偏移 ${10+i}</span></button>`).join('')}</div>
+     <div class="mb-grid">${words().map((w,i)=>`<button type="button" class="${c[1]>1&&c[0]===i+9?'mb-picked':''}" data-mb="0:${i}" aria-label="寄存器 ${40011+i}，原始字 ${hex(w)}，偏移 ${i+10}" aria-pressed="${c[0]===i+10}"><small>${40011+i}</small><code>${hex(w)}</code><span>偏移 ${10+i}</span></button>`).join('')}</div>
      <p class="mb-ref">样本 ${'ABC'[d.frame]} 的参考读数 <b>${s.target[d.frame]} ${s.unit}</b></p>`}
     <div class="mb-row"><b>数值类型</b>${buttons(1,names,c[1])}</div>
     <div class="mb-row"><b>32 位字序</b>${buttons(2,ord,c[2],c[1]<2)}</div>

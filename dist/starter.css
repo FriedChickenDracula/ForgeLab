@@ -1,0 +1,97 @@
+.wu-main { max-width: 1140px; margin-inline:auto }
+.wu-main [hidden] { display: none!important }
+.wu-main p { color:#c3c9d1; font-size: .965rem; line-height:1.75 }
+.wu-main a.link,.wu-main button.link { min-height:40px; text-align:left; white-space:normal }
+.wu-main :is(.wu-nav,.wu-choices,.wu-rules,.wu-log,.wu-messages,.wu-grid) { display:grid; gap:10px; min-width:0 }
+.wu-nav { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.wu-nav a { display:flex; gap:12px; align-items:center; background:#17191c; padding:12px 15px; border:1px solid var(--border); border-radius:12px; line-height:1.45 }
+.wu-nav a:hover { background:#23252a }
+.wu-nav [aria-current],.wu-rules button[aria-pressed=true],.wu-choices button[aria-pressed=true] { border-color:var(--tone); background:color-mix(in srgb,var(--tone) 7%,#191b1f) }
+.wu-nav a > svg,.wu-nav a > span:nth-of-type(2) { color:var(--tone) }
+.wu-nav a > span:nth-of-type(2) { margin-left:auto }
+.wu-nav small { display:block; font-size:.8rem }
+.wu-nav b { font-weight:580 }
+.wu-title,.wu-aside,.wu-meters,.wu-values,.wu-messages > div,.wu-tuner > div,.wu-log > div,.wu-links { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.wu-title,.wu-aside,.wu-log > div,.wu-links { flex-wrap:wrap }
+.wu-title { margin-block:30px 20px }
+.wu-title h1 { font-size:clamp(1.55rem,2.45vw,2.12rem) }
+.wu-steps { display:flex; margin:0 0 19px; padding:0; list-style:none; gap:20px }
+.wu-steps li { flex:1; display:flex; gap:8px; align-items:center; font-size:.925rem; color:#afb6bf }
+.wu-steps li:after { content:""; height:2px; flex:1; background:var(--border); border-radius:3px; margin-left:6px }
+.wu-steps li span,.wu-choices button span { display:grid; place-items:center; flex:none; width:25px; height:25px; border:1px solid #42464e; border-radius:50%; font:600 .85rem/1 var(--mono); color:#bdc2cd }
+.wu-steps .wu-cleared,.wu-steps [aria-current] { color:var(--tone) }
+.wu-steps .wu-cleared:after,.wu-steps [aria-current]:after { background:var(--tone) }
+.wu-steps [aria-current] span,.wu-steps .wu-cleared span,.wu-choices button[aria-pressed=true] span { background:var(--tone); color:#121311; border-color:transparent }
+.wu-main .wu-grid { grid-template-columns:minmax(0,1fr) minmax(0,1.02fr); gap:18px; scroll-margin-top:98px; align-items:start }
+.wu-grid .panel { padding:clamp(18px,2vw,26px); min-width:0 }
+.wu-grid .panel:focus-within { overflow:visible }
+.wu-meters { padding-bottom:12px }
+.wu-values { padding:12px 0; color:var(--muted); font-size:.88rem }
+.wu-values b { color:var(--tone); font-weight:560 }
+#wu-chart { border-bottom:1px solid var(--border) }
+#wu-chart > svg { display:block; width:100%; border-radius:9px; background:#101217; font:500 15px/1 var(--mono),"PingFang SC","Noto Sans CJK SC",sans-serif; font-variant-numeric:tabular-nums }
+.wu-messages { padding:13px 15px; border-radius:9px; background:#101217 }
+.wu-messages > div { color:#bcc4ce; font-size:.9rem; overflow-wrap:anywhere }
+.wu-messages span { flex:none; font-size:.8rem }
+.wu-messages .wu-in { color:var(--tone); font-weight:600 }
+.wu-brief p { margin-top:14px }
+.wu-brief p+p { color:#acb5c2; font-size:.9rem; margin-top:7px }
+.wu-banner { padding:13px 16px; background:#111316; border:1px solid var(--border); border-radius:9px }
+.wu-banner b,.wu-done { display:flex; align-items:center; gap:8px; color:var(--tone); font-size:.9rem; font-weight:600 }
+.wu-banner p { margin-top:6px; color:#d1d5de }
+.wu-actions h2 { font-size:1.17rem; margin:20px 0 14px; line-height:1.6 }
+.wu-choices button,.wu-rules button,.wu-range button { display:flex; align-items:center; text-align:left; gap:12px; min-height:45px; padding:10px 13px; border:1px solid #41464f; border-radius:9px; background:#202329; font-size:.94rem }
+.wu-main :is(.wu-choices,.wu-rules,.wu-range) button:hover:not(:disabled) { border-color:var(--tone) }
+.wu-actions .actions { margin-top:20px; gap:18px }
+.wu-actions .actions .primary { min-width:9em }
+.wu-tuner { background:#111316; border-radius:10px; padding:12px 16px }
+.wu-tuner label { font-size:.9rem; color:#b5bfce }
+.wu-tuner output { color:var(--tone); font:600 1.3rem var(--mono) }
+.wu-range { margin-top:8px }
+.wu-range button { font-size:1.3rem; width:44px; height:44px; justify-content:center }
+.wu-range input { flex:1; min-width:0; width:100%; accent-color:var(--tone); height:36px; cursor:pointer }
+.wu-tuner .wu-bounds { margin-inline:54px; color:var(--muted); font-size:.8rem }
+#wu-rule,#wu-reveal { margin-top:15px; font-size:.9rem }
+.wu-notice { margin-top:14px; padding:12px 14px; border-radius:9px; background:#342820; color:#f6ccab; font-size:.94rem; line-height:1.8; scroll-margin-block:100px }
+.wu-notice.wu-success { background:#1f301e; color:#bdeea2 }
+.wu-aside { margin-top:10px; padding-inline:3px }
+.wu-main .wu-log { margin-block:18px; gap:0; border-block:1px solid var(--border) }
+.wu-log > div { gap:4px; padding-block:10px; font-size:.94rem }
+.wu-log > div+div { border-top:1px solid var(--border) }
+.wu-log span { width:100%; order:3 }
+.wu-log b { color:var(--tone); font-size:.85rem; font-weight:550 }
+.wu-links { margin-top:12px }
+@media(max-width:960px) {
+ .wu-nav a { gap:8px; padding:10px }
+ .wu-nav b { font-size:.88rem }
+ .wu-nav a>svg { display:none }
+ .wu-main .wu-grid { gap:12px }
+ .wu-grid .panel { padding:16px }
+}
+@media(max-width:760px) {
+ .wu-nav { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .wu-main .wu-grid { grid-template-columns:minmax(0,1fr); scroll-margin-top:110px }
+ .wu-nav a>svg { display:block }
+ .wu-title { margin-block:20px 14px; gap:4px }
+ .wu-main .wu-steps { margin:0 0 16px; gap:9px }
+ .wu-steps li { font-size:.85rem; gap:5px; flex:auto }
+ .wu-steps li:after { display:none }
+ .wu-steps li:last-child { flex-grow:0 }
+ .wu-steps li span { width:21px; height:21px; font-size:.8rem }
+ .wu-title small { width:100% }
+ .wu-main .wu-brief p,.wu-main .wu-banner p { font-size:.9rem }
+ #wu-chart > svg { max-height:290px; font-size:16px }
+ .wu-grid .actions { gap:12px; flex-wrap:wrap }
+ .wu-values { font-size:.82rem }
+}
+@media(max-width:405px) {
+ .wu-nav a { gap:5px; padding:8px }
+ .wu-nav a>svg { display:none }
+ .wu-grid .panel { padding:13px }
+ .wu-steps li { font-size:.77rem }
+ .wu-choices button { gap:8px; font-size:.89rem; padding:9px }
+ .wu-main .wu-grid .actions .btn { flex:1 1 auto; min-width:fit-content }
+ .wu-messages { padding:10px }
+ .wu-main .wu-steps { gap:4px }
+ .wu-values,.wu-meters { flex-wrap:wrap; gap:4px }
+}

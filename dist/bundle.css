@@ -1,0 +1,11 @@
+.bundle-dialog fieldset{margin:18px 0 14px;border:1px solid #42474d;padding:10px 16px;border-radius:12px;min-width:0}
+.bundle-dialog legend{font-size:.9rem;padding:0 5px}
+.bundle-dialog label{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
+.bundle-dialog input{flex:0 0 17px;height:17px;accent-color:var(--lime,#ccf76a)}
+.bundle-dialog label:has(:disabled){color:#a3a8b0;cursor:default}
+.bundle-dialog summary{overflow-wrap:anywhere;cursor:pointer;padding:7px 0;color:var(--lime,#ccf76a)}
+.bundle-dialog details details{margin-left:10px;border-top:1px solid #34383d}
+.bundle-dialog details details summary{color:#f1f3f6}
+.bundle-dialog pre{padding:12px;background:#121418;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:250px;overflow:auto;font:13px/1.65 monospace}
+.bundle-dialog p{font-size:.94rem;line-height:1.65}
+#bundleError:not(:empty){margin-top:10px;color:#ffa88b}

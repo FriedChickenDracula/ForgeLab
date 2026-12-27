@@ -29,9 +29,11 @@ function evaluate(cfg,task){
  const items=[];let count=0;
  for(const key of task.items)items.push(key==='.'?null:{id:++count,orange:key==='O'});
  let pos=0,ok=0;const queue=Array(delay).fill(null),rows=[],routes={};
- while(pos<items.length+4){
+ // 最后一格到达分流口后再查一次空动作。延迟超过 4 格时还要等最后的标记出队。
+ const distance=3,tail=Math.max(distance+1,delay);
+ while(pos<items.length+tail){
   const t=rows.length,feed=!task.stop.includes(t);
-  const read=items[pos]||null,gate=items[pos-3]||null,src=queue[0];
+  const read=items[pos]||null,gate=items[pos-distance]||null,src=queue[0];
   const input=!!read&&(mode===0||read.orange===(mode===1));
   const actual=!!src?.bit&&(!reset||feed);
   const expect=feed&&!!gate?.orange;
@@ -41,9 +43,11 @@ function evaluate(cfg,task){
    if(!failure)ok++;
   }
   const row={t,pos,feed,read,gate,input,src,queue:queue.slice(),actual,expect,failure,ok,
+   flushing:pos>=items.length+distance,scans:src?t-src.t:null,travel:src?pos-rows[src.t].pos:null,
    bits:[!!read,!!read?.orange,feed,actual]};
   rows.push(row);
   if(feed||!clock){queue.shift();queue.push({bit:input,read,t})}
+  row.after=queue.slice();
   if(feed)pos++;
  }
  const failed=rows.filter(r=>r.failure);
@@ -66,27 +70,112 @@ function normalize(raw){
  return {config,scene,tick,verified,done,summary};
 }
 function sourceMessage(row){
- return row.src?`${labelAt(row.src.t)}的${itemName(row.src.read)}，标记 ${toBit(row.src.bit)}`:'初始空寄存器，标记 0';
+ return row.src?`${labelAt(row.src.t)}的${row.src.read?' ':''}${itemName(row.src.read)}，标记 ${toBit(row.src.bit)}`:'初始空寄存器，标记 0';
 }
 function diagnose(row){
  const at=itemName(row.gate);
  if(row.failure==='停带误动')return '送料为 0，闸门却伸出。检查停带时是否仍将延迟标记直接送到了 Q0.0。';
+ if(row.flushing&&row.failure)return `最后一个包裹已离开分流口，闸门仍伸出。检查尾部空动作，队首来自${sourceMessage(row)}。`;
  if(row.failure){
   const why=row.src?.read?.id!==row.gate?.id?'核对两站间的格数和停带时的移位条件。':'检查读入的信号能否区分橙件和蓝件。';
   return `${at}应${row.expect?'分流':row.gate?'直行':'保持闸门收回'}，实际${describe(row.actual)}。队首来自${sourceMessage(row)}。${why}`;
  }
  if(!row.feed)return '送料暂停，本拍位置不变，闸门已收回。比较下一拍的队列和包裹位置。';
+ if(row.flushing)return '正在核对队尾。来料已全部离开分流口，闸门保持收回。';
  return row.gate?`${at}在本拍${describe(row.actual)}，符合要求。`:'分流口没有包裹，闸门保持收回。';
 }
 function exportRows(cfg,result){
  return result.runs.flatMap(({rows},i)=>rows.map(r=>[
   tasks[i].name,r.t+1,r.t*100,r.pos,itemName(r.read),...r.bits.slice(0,3).map(toBit),toBit(r.input),
-  queueText(r),r.src?r.src.t+1:'',itemName(r.gate),toBit(r.actual),toBit(r.expect),r.failure||'符合',r.ok,choices(cfg)
+  queueText(r),r.src?r.src.t+1:'',itemName(r.gate),toBit(r.actual),toBit(r.expect),r.failure||'符合',r.ok,choices(cfg),
+  r.scans??'',r.travel??'',r.flushing?'队尾核对':'分拣'
  ]));
 }
-const columns=['工况','拍号','仿真时间(ms)','已前进格数','读标区','I0.0 到件','I0.1 橙标','I0.2 送料','读入标记','队列(旧到新)','队首来源拍号','分流口','Q0.0 分流','预期输出','本拍结果','累计正确分拣数','控制配置'];
+const columns=['工况','拍号','仿真时间(ms)','已前进格数','读标区','I0.0 到件','I0.1 橙标','I0.2 送料','读入标记','队列(旧到新)','队首来源拍号','分流口','Q0.0 分流','预期输出','本拍结果','累计正确分拣数','控制配置','队首经历扫描间隔数','队首实际前进格数','阶段'];
+// 导出学习者自己选择的逻辑，保留错误配置以便在 Python 里复现。
+function scanPython([mode,delay,clock,reset]){
+ const match=['read != "."','read == "O"','read == "B"'][mode];
+ return `DELAY = ${delay}
+
+def scan(queue, read, feed):
+    incoming = int(${match})
+    output = queue[0]${reset?' and feed':''}
+    after = queue[1:] + [incoming]${clock?' if feed else queue[:]':''}
+    return incoming, output, after`;
+}
+function scanExample(r){
+ const bits=queue=>'['+queue.map(n=>toBit(n?.bit)).join(', ')+']';
+ return `${labelAt(r.t)}\nscan(${bits(r.queue)}, "${!r.read?'.':r.read.orange?'O':'B'}", ${toBit(r.feed)})\n返回 (${toBit(r.input)}, ${toBit(r.actual)}, ${bits(r.after)})`;
+}
+function replayPython(cfg){
+ const cases=tasks.map(s=>`    ("${s.name}", "${s.items}", ${JSON.stringify(s.stop.map(t=>t+1))}),`).join('\n');
+ return `# 工栈 · 分拣仿真。只生成扫描记录，不与设备通信。
+# 当前配置为${choices(cfg)}。
+# 在终端用 Python 3 运行。添加 > trace.csv 可以将结果保存为 CSV。
+import csv
+import sys
+
+# 工况名、来料、停带拍号（从 1 起）。O 表示橙件，B 表示蓝件，. 表示空位。
+CASES = [
+${cases}
+]
+DISTANCE = 3
+
+${scanPython(cfg)}
+
+
+def replay(items, stops):
+    queue = [0] * DELAY
+    pos, tick = 0, 1
+    # 尾件离开后继续查一次空动作，并确保最后的标记已出队。
+    while pos < len(items) + max(DISTANCE + 1, DELAY):
+        feed = int(tick not in stops)
+        read = items[pos] if pos < len(items) else "."
+        mark, output, after = scan(queue, read, feed)
+        yield (tick, (tick - 1) * 100, pos, read, feed, mark,
+               " ".join(map(str, queue)), output, " ".join(map(str, after)))
+        queue = after
+        pos += feed
+        tick += 1
+
+
+if __name__ == "__main__":
+    writer = csv.writer(sys.stdout, lineterminator="\\n")
+    writer.writerow(["工况", "拍号", "仿真时间(ms)", "已前进格数", "读标区颜色",
+                     "I0.2 送料", "读入标记", "队列(旧到新)", "Q0.0 分流", "下一拍队列"])
+    for name, items, stops in CASES:
+        for row in replay(items, stops):
+            writer.writerow([name, *row])
+`;
+}
+// A momentary circuit and a reset-dominant latch share the same sampled input.
+// This short simulator has no link to the sorting challenge or a device.
+function latchStep(before,start,stop){
+ const direct=start&&!stop;
+ return {before,start,stop,direct,after:!stop&&(start||before)};
+}
+function motorPanel($){
+ let active=false,t=0,rows=[];
+ function lamp(selector,value){
+  const el=$(selector);
+  el.textContent=value?'● 亮':'○ 灭';el.classList.toggle('lit',value);
+ }
+ return command=>{
+  if(command==='reset'){active=false;t=0;rows=[]}
+  else if(!/^[01]{2}$/.test(command))return;
+  const row=latchStep(active,command[0]==='1',command[1]==='1');
+  if(command!=='reset')rows=rows.slice(-5).concat({...row,t:++t});
+  active=row.after;
+  lamp('[data-lamp="direct"]',row.direct);
+  lamp('[data-lamp="latched"]',active);
+  $('[data-motor-log]').innerHTML=rows.map(r=>'<tr><th scope="row">'+r.t+'</th>'+[r.start,r.stop,r.before,r.direct,r.after].map(v=>'<td class="'+(v?'lit':'')+'">'+toBit(v)+'</td>').join('')+'</tr>').join('');
+  const why=row.stop?(row.start?'两键同时按下，停止优先，清除记忆。':'停止请求清除了记忆。'):
+   row.start?'启动请求点亮两盏灯。松开后还会亮吗？':active?'没有新请求，保持灯沿用了上一拍的状态。试着按停止。':'上一拍未运行，松开也不会启动。';
+  $('[data-motor-status]').textContent=t?'第 '+t+' 拍 · 直连 '+toBit(row.direct)+'，保持 '+toBit(active)+'。'+why:'已重置，两盏灯都灭了。';
+ };
+}
 window.sortingDraft=normalize;
-if(typeof module!=='undefined'&&module.exports)module.exports={inspect,normalize,diagnose,exportRows,columns,tasks};
+if(typeof module!=='undefined'&&module.exports)module.exports={latchStep,inspect,normalize,diagnose,exportRows,columns,tasks,scanPython,scanExample,replayPython};
 const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 
 
@@ -140,16 +229,28 @@ function drawStation(run){
 
 window.sortingLab=function(root,previous,save){
  let {config,scene,tick,verified}=normalize(previous)||normalize({config:defaults});
- let test=inspect(config),timer=null,disposed=false;
+ let test=inspect(config),timer=null,disposed=false,returnTo=null;
  const $=sel=>root.querySelector(sel),all=sel=>Array.from(root.querySelectorAll(sel));
  const current=()=>test.runs[scene],record=()=>save(normalize({config,scene,tick,verified}));
  root.innerHTML=`<section class="plc">
  <p>让橙件进入支路、蓝件直行。停带和空位时，闸门必须收回。先运行到故障拍，调整控制条件，再验收四组工况。</p>
+ <details class="plc-hold">
+ <summary>按钮自保持 · 松开启动按钮，电机还转吗？</summary>
+ <p>这里用指示灯代替电机。按钮是输入，运行灯是输出。每点一次就读入一拍，1 表示按下，0 表示松开。先试「启动」和「松开」，再看两条逻辑的区别。</p>
+ <div class="hold-signals"><div>只看本拍按钮 <b data-lamp="direct">○ 灭</b></div><div>记住上一拍 <b data-lamp="latched">○ 灭</b></div></div>
+ <div class="hold-buttons"><button class="btn primary sm" type="button" data-motor="10">启动</button><button class="btn secondary sm" type="button" data-motor="00">松开</button><button class="btn secondary sm" type="button" data-motor="01">停止</button><button class="btn secondary sm" type="button" data-motor="11">同时按下</button><button type="button" class="link" data-motor="reset">重新开始</button></div>
+ <p class="hold-live" data-motor-status role="status">两盏灯都从灭开始。预测一下，下一拍哪盏会亮？</p>
+ <table><caption>最近 6 拍 · 新记录在下方</caption><thead><tr><th>拍</th><th>启动</th><th>停止</th><th>原状态</th><th>直连</th><th>保持</th></tr></thead>
+ <tbody data-motor-log></tbody></table>
+ <p>直连 = 没按停止 且 按下启动。保持 = 没按停止 且（按下启动 或 上一拍已亮）。两键同时按下时停止优先。试完后想一想，若下一拍仍按住启动，只松开停止，会发生什么？</p>
+ <p>仅演示布尔逻辑，与分拣验收分开，不连接真实设备。真实设备的急停和防重启需独立的安全设计。<a class="link" href="#guide/plc-hold">查看逐拍推演</a></p>
+ </details>
  <details><summary>第一次使用 PLC？先看一拍怎么走</summary>
  <p>PLC 是可编程逻辑控制器。这个仿真模型把一次扫描简化为一拍，每拍 100 ms。动画慢放，画面显示这一拍发出指令时的状态。</p>
  <p>① 读输入。I0.0 表示读标区有件，I0.1 表示它有橙标，I0.2 表示本拍结束时送料一格。1 表示是，0 表示否。</p>
  <p>② 取出队列最老的标记。Q0.0 为 1 时分流，为 0 时直行。停带时包裹不移动。</p>
- <p>③ 根据移位时机决定是否弹出队首、将读入标记放到队尾。若每拍都送料，读标区的 1 号件经过三次前进，会在第 4 拍到达分流口。</p></details>
+ <p>③ 根据移位时机决定是否弹出队首、将读入标记放到队尾。若每拍都送料，读标区的 1 号件经过三次前进，会在第 4 拍到达分流口。</p>
+ <p>④ 尾件离开后继续检查，直到最后的标记也离开队列。延迟设为 5 格时，每组需多查一拍。即使包裹都分对了，空动作也会使工况验收失败。</p></details>
  <div class="plc-layout">
  <section class="plc-panel">
  <div class="plc-picks">${tasks.map((s,i)=>`<button data-scene="${i}">${s.name}</button>`).join('')}</div>
@@ -159,6 +260,8 @@ window.sortingLab=function(root,previous,save){
  <label><input type="checkbox" checked data-auto> 遇错暂停</label></div>
  <div class="plc-io">${flags.map((f,i)=>`<div data-bit="${i}"><code>${f}</code> ${glossary[i]} <b></b></div>`).join('')}</div>
  <div data-out role="status"></div>
+ <div class="plc-line plc-inspect"><button class="link" data-source-jump>查看队首来源</button>
+ <button class="link" data-next-failure>下一处异常</button><span data-phase></span></div>
  </section>
  <section class="plc-panel plc-config">
  <h2>PLC 控制条件</h2>
@@ -169,20 +272,37 @@ window.sortingLab=function(root,previous,save){
  </section></div>
  <div data-results></div>
  <details class="plc-log"><summary>逐拍记录 · 点击拍号定位</summary><div data-trace></div></details>
+ <details class="plc-log plc-python" data-python>
+ <summary>把当前的控制条件写成 Python</summary>
+ <p>这里演示你选的逻辑。先预测本拍会输出什么，再单步扫描，核对代码中的队列变化。O 代表橙件，B 代表蓝件，点号代表空位。送料信号 feed 取 0 或 1。</p>
+ <div class="plc-code-grid"><div data-scan-code></div>
+ <div><p>本拍如何调用</p><pre data-scan-call></pre><p>返回值依次为读入标记、闸门输出和下一拍的队列。</p></div></div>
+ <p>下载的脚本会用当前配置重放四组工况。用 Python 3 运行，按拍号对照 CSV 里的 Q0.0。还可以改动 CASES，增加一组自己的来料和停带拍号。</p>
+ <button class="link" data-python-file>下载当前配置与仿真脚本 .py</button>
+ </details>
  <button class="btn secondary sm" data-csv>导出四组扫描记录 CSV</button>
  </section>`;
+ function code(){
+  if(!$('[data-python]').open)return;
+  $('[data-scan-code]').innerHTML=codeBlock(scanPython(config));
+  $('[data-scan-call]').textContent=scanExample(current().rows[tick]);
+ }
+ $('[data-python]').ontoggle=code;
  function choose(){
+  returnTo=null;
+  tick=Math.min(tick,current().rows.length-1);
   all('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.scene===scene));
   all('[data-field]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.value===config[+b.dataset.field]));
   $('[data-note]').textContent=tasks[scene].note;
   $('[data-map]').innerHTML=drawStation(current());
   $('[data-trace]').innerHTML=`<table><thead><tr>${['拍号','读标区','送料','读入','队列','分流口','输出','预期','结果'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${current().rows.map(r=>`<tr data-row="${r.t}"><td><button data-jump="${r.t}" aria-label="定位到${labelAt(r.t)}">${r.t+1}</button></td>${[itemName(r.read),toBit(r.feed),toBit(r.input),queueText(r),itemName(r.gate),toBit(r.actual),toBit(r.expect),r.failure||'符合'].map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   $('[data-status]').textContent=verified?`${test.passes} / 4 组通过 · ${test.n} 拍已检查`:'等待验收';
-  $('[data-results]').innerHTML=verified?test.runs.map((s,i)=>`<button data-open="${i}" class="${s.pass?'pass':'err'}">${tasks[i].name}<strong>${s.pass?'通过 · '+s.count+' 件正确':labelAt(s.failed[0].t)+' · '+s.failed[0].failure+' ↗'}</strong></button>`).join(''):'';
-  show();
+  $('[data-results]').innerHTML=verified?test.runs.map((s,i)=>`<button data-open="${i}" class="${s.pass?'pass':'err'}">${tasks[i].name} · ${s.rows.length} 拍<strong>${s.pass?'通过 · '+s.count+' 件正确':s.failed.length+' 拍异常 · 首次在'+labelAt(s.failed[0].t)+' ↗'}</strong></button>`).join(''):'';
+  code();show();
  }
  function show(){
   const s=current(),r=s.rows[tick],end=tick===s.rows.length-1;
+  if($('[data-python]').open)$('[data-scan-call]').textContent=scanExample(r);
   s.items.forEach((item,k)=>{
    if(!item)return;
    const delta=r.pos-k,box=$(`[data-box="${item.id}"]`);
@@ -204,7 +324,14 @@ window.sortingLab=function(root,previous,save){
   $('[data-play]').textContent=timer!==null?'暂停':end?'重播':'运行';
   r.bits.forEach((v,i)=>{const el=$(`[data-bit="${i}"]`);el.classList.toggle('on',v);el.querySelector('b').textContent=toBit(v)});
   $('[data-queue]').innerHTML=r.queue.map(e=>`<b class="${e?.bit?'on':''}">${toBit(e?.bit)}</b>`).join('')+`<span>读入 ${toBit(r.input)}</span>`;
-  $('[data-source]').textContent='队首来自'+sourceMessage(r);
+  $('[data-source]').textContent='队首来自'+sourceMessage(r)+(r.src?`。相隔 ${r.scans} 拍，实际前进 ${r.travel} 格。`:'');
+  const link=$('[data-source-jump]');
+  link.disabled=!r.src&&returnTo===null;
+  link.textContent=returnTo!==null?'返回'+labelAt(returnTo):r.src?'查看来源 · '+labelAt(r.src.t):'尚无队首来源';
+  const next=$('[data-next-failure]');
+  next.disabled=!s.failed.length||s.failed.length===1&&!!r.failure;
+  next.textContent=!s.failed.length?'本组无异常':next.disabled?'本组仅此处异常':'下一处异常';
+  $('[data-phase]').textContent=r.flushing?'队尾核对':'已前进 '+r.pos+' 格';
   const out=$('[data-out]');
   out.classList.toggle('err',!!r.failure);
   const tally=end?(s.pass?'本组通过':'本组有 '+s.failed.length+' 拍异常'):labelAt(tick)+' · '+(r.failure||'符合');
@@ -214,17 +341,26 @@ window.sortingLab=function(root,previous,save){
  }
  function stop(){if(timer!==null){clearInterval(timer);timer=null}}
  function pick(i,t){stop();scene=i;tick=t;choose()}
- function shift(t){stop();tick=t;show()}
+ function shift(t,back=null){stop();returnTo=back;tick=t;show()}
  $('[data-slider]').oninput=e=>shift(+e.target.value);
+ const motor=motorPanel($);
  root.onclick=e=>{
   if(disposed)return;
   const b=e.target.closest('button');if(!b||b.disabled)return;
   const d=b.dataset;
+  if('motor' in d){motor(d.motor);return}
   if('field' in d){
    const i=+d.field;if(config[i]===+d.value)return;
    stop();config[i]=+d.value;verified=false;test=inspect(config);choose();
+  }else if('sourceJump' in d){
+   const src=current().rows[tick].src;
+   if(returnTo!==null)shift(returnTo);else if(src)shift(src.t,tick);
+  }else if('nextFailure' in d){
+   const failed=current().failed,next=failed.find(r=>r.t>tick)||failed[0];
+   if(next)shift(next.t);
   }else if('scene' in d)pick(+d.scene,0);
   else if('play' in d){
+   returnTo=null;
    if(timer!==null){stop();show();return}
    if(tick===current().rows.length-1)tick=0;
    timer=setInterval(()=>{
@@ -243,7 +379,8 @@ window.sortingLab=function(root,previous,save){
    else pick(scene,current().rows.length-1);
    if(!run||i>=0)$('[data-out]').scrollIntoView({block:'center'});
    else $('[data-status]').scrollIntoView({block:'center'});
-  }else if('csv' in d)csvFile('工栈_分拣扫描记录.csv',columns,exportRows(config,test));
+  }else if('pythonFile' in d)download('sorting_replay.py',replayPython(config));
+  else if('csv' in d)csvFile('工栈_分拣扫描记录.csv',columns,exportRows(config,test));
  };
  choose();
  return ()=>{disposed=true;stop();root.onclick=null;const node=$('[data-slider]');if(node)node.oninput=null};

@@ -18,6 +18,7 @@
  <script defer src="extra.js"></script>
  <script defer src="studio.js"></script>
  <script defer src="records.js"></script>
+ <script defer src="progress-store.js"></script>
  <script defer src="learn.js"></script>
  <script defer src="field.js"></script>
  <script defer src="changes.js"></script>
@@ -45,21 +46,46 @@
  <script defer src="topic-modbus.js"></script>
  <script defer src="repair.js"></script>
  <script defer src="topics.js"></script>
+ <script defer src="reading.js"></script>
  <link rel="stylesheet" href="ai.css">
  <link rel="stylesheet" href="ai-docs.css">
  <link rel="stylesheet" href="ai-model.css">
+ <link rel="stylesheet" href="progress.css">
+ <link rel="stylesheet" href="lab-review.css">
  <script defer src="ai-lessons.js"></script>
  <script defer src="ai-review.js"></script>
  <script defer src="ai-model.js"></script>
  <script defer src="ai-docs.js"></script>
  <script defer src="ai-tutor.js"></script>
  <script defer src="ai.js"></script>
+ <link rel="stylesheet" href="starter.css">
+ <script defer src="starter.js"></script>
+ <script defer src="discovery.js"></script>
+ <link rel="stylesheet" href="transfer.css">
+ <script defer src="transfer-core.js"></script>
+ <script defer src="transfer-topics.js"></script>
+ <script defer src="transfer.js"></script>
+ <link rel="stylesheet" href="tutor.css">
+ <link rel="stylesheet" href="bundle.css">
+ <script defer src="bundle.js"></script>
+ <link rel="stylesheet" href="replay.css">
+ <script defer src="replay.js"></script>
+ <script defer src="field-guides.js"></script>
+ <script defer src="practical-guides.js"></script>
+ <script defer src="code-guides.js"></script>
+ <script defer src="software-guides.js"></script>
+ <script defer src="guide-math.js"></script>
+ <script defer src="guide.js"></script>
+ <link rel="stylesheet" href="guide.css">
+ <link rel="stylesheet" href="reading.css">
+ <link rel="stylesheet" href="access.css">
  <script defer src="app.js"></script>
 </head>
 <body>
+ <button type="button" class="skip-nav" data-act="skip">跳到正文</button>
  <header id="header"></header>
- <main id="app"></main>
- <footer><div class="wrap"><a class="brand" href="#home"><img alt="" width="29" height="29" src="assets/logo.svg">ForgeLab <b>工栈</b></a><span>软硬件协同学习平台</span><a href="#docs">工程文档</a><a href="#library">资料库</a><a href="#me">我的学习</a><a href="#portfolio">我的作品</a><a href="#updates">版本记录</a><a href="runtime/NOTICES.txt" target="_blank" rel="noopener">第三方许可</a><button data-act="search">站内搜索</button></div></footer>
+ <main id="app" tabindex="-1"></main>
+ <footer><div class="wrap"><a class="brand" href="#home"><img alt="" width="29" height="29" src="assets/logo.svg">ForgeLab <b>工栈</b></a><span>软硬件协同学习平台</span><a href="#docs">工程文档</a><a href="#library">资料库</a><a href="#guide">现场问答</a><a href="#me">我的学习</a><a href="#portfolio">我的作品</a><a href="#updates">版本记录</a><a href="https://github.com/FriedChickenDracula/ForgeLab" target="_blank" rel="noopener noreferrer">GitHub 源码</a><a href="runtime/NOTICES.txt" target="_blank" rel="noopener">第三方许可</a><button data-act="search">站内搜索</button></div></footer>
  <dialog id="modal" aria-label="工栈助手"></dialog>
  <div id="toast" role="status" aria-live="polite"></div>
  <noscript>请启用浏览器的 JavaScript 以使用实验和课程功能。</noscript>

@@ -63,11 +63,40 @@ const latestChanges=()=>[
  ['离线交付','实时预览，按需附上源码和输出。可导出独立网页，或使用打印功能另存为 PDF。','portfolio/industrial']
  ]]
 ];
+const releaseSix=()=>[
+ ['从调参到独立作答',[
+  ['3 分钟入门挑战','四个方向都可以直接体验。先判断模拟 AI 的建议，再动手调试，最后换一组样本验证。','start/industrial'],
+  ['换题复测','40 节课各有 12 组手算或填空练习。提示与独立作答分开记录，看过解析后换一组重试。','transfer'],
+  ['间隔复测','按 1、3、7 天安排复测，提前练习不推迟今天已排好的任务。','transfer'],
+  ['现场问答',`${window.GuideDesk.all().length} 个调试问题，附有可操作的推演、练习和原始参考资料。覆盖按键消抖、CAN、机械臂、故障分类与工程文档。`,'guide'],
+  ['原文导读','75 份资料可按方向、专题和收藏筛选。每份附一项阅读任务和一道可自行核对的小题。','library']
+ ]],
+ ['用证据核对 AI 建议',[
+  ['工栈助教','可以承接上一轮追问，按当前课、项目或审查任务提供提示。找不到可靠依据时会说明范围。','ai'],
+  ['只出测试输入','请模型给输入，自己先写预期。此模板不带入自测记录和草稿，提问预览会提醒检查疑似凭据。','ai'],
+  ['代码审查','PWM 与 CAN 各用 12 组测试验证修订，增加半格舍入与高位字节等容易遗漏的反例。','workshop/aicoach'],
+  ['设备故障诊断','检查近邻、分组验证与分类阈值，比较三种漏检代价并用 Python 复算。锁定参数后再查看留出的 12 个批次。','workshop/aiml'],
+  ['用整句检索','试试“车间断网后重复计件怎么查”。整句找不到时显示相关概念，个人笔记有独立搜索入口。','search']
+ ]],
+ ['在实验里定位偏差',[
+  ['改参数试算','13 篇问答提供 9 种试算。改参数、先预测、再核对，保留上一次结果作对照。试试短脉冲漏采，或比较 CAN 标识符。','guide/tools'],
+  ['代码回放','把实验样本带回项目，或输入自己的工况。运行编辑器里的 Python，逐行对照并下载复测脚本。','replay/industrial'],
+  ['分拣工位','先按启动、松开、停止，比较直连和自保持。再追踪分拣队列，检查尾件离开后的输出。','plc'],
+  ['温控调参','在 55 至 85 °C 之间调整目标，对照超调和受扰恢复。两关统一按 70 °C 验收。','workshop/pi'],
+  ['生产追溯','查询生产工单的剩余件数，切换快照复核。再用长链、批次汇合、补录和空结果检查 SQL。','workshop/mes']
+ ]],
+ ['交给同伴复测',[
+  ['工程文档','把需求、接口、用例和运行输出连在一起。修改代码后，旧证据会标明需要复测。','docs/industrial'],
+  ['交付包','在编程页下载 ZIP，解压后运行 python verify.py。可选附上自测用例、文档、日志和项目复盘。','studio/industrial'],
+  ['可复查的作品','区分草稿与已导出作品。修改复盘或测试结果后，重新导出以更新记录。','portfolio/industrial'],
+  ['进度与恢复','同一浏览器跨页编辑时保留不同字段的更新。同一条记录出现冲突时先选择保留哪一版。','me']
+ ]]
+];
 function changesPage(version){
  if(version==='4')return topicCatalog(true);
- if(!['2','3'].includes(version))return aiHub(true);
- const isOld=version==='2',groups=isOld?updates:latestChanges();
- frame(`${crumbs([['home','学习首页'],[null,'版本记录']])}<div class="page-title"><div><h1>工栈 ForgeLab ${isOld?'2.0':'3.0'}</h1><p>本版包含 ${groups.flatMap(g=>g[1]).length} 项改进。选择任意一项直接体验。</p></div>${link(isOld?'updates':'updates/2',isOld?'返回最新版本':'回顾 2.0',null,'secondary sm')}</div>
+ if(version==='5')return aiHub(true);
+ const current=!['2','3'].includes(version),isOld=version==='2',groups=current?releaseSix():isOld?updates:latestChanges();
+ frame(`${crumbs([['home','学习首页'],[null,'版本记录']])}<div class="page-title"><div><h1>工栈 ForgeLab ${current?'6.0':isOld?'2.0':'3.0'}</h1><p>本版包含 ${groups.flatMap(g=>g[1]).length} 项改进。选择任意一项直接体验。</p></div>${current?link('updates/5','回顾 5.0',null,'secondary sm'):link(isOld?'updates':'updates/2',isOld?'返回最新版本':'回顾 2.0',null,'secondary sm')}</div>
  <div class="change-grid">${groups.map(([title,items])=>`<section class="panel"><h2>${title}</h2>${items.map(([name,detail,loc])=>{const tag=loc==='search'?'button':'a';return `<${tag} ${tag==='button'?'data-act="search"':`href="#${loc}"`}><b>${escapeText(name)}</b><p>${escapeText(detail)}</p></${tag}>`}).join('')}</section>`).join('')}</div>`);
 }
 

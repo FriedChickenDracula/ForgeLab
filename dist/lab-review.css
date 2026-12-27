@@ -1,0 +1,53 @@
+/* 验收后的复核入口，沿用实验台的主题色与面板。 */
+.plc .plc-inspect{margin-bottom:0;gap:8px 16px;font-size:.91rem}
+.plc .plc-inspect .link{padding:5px 0;min-height:34px}
+.plc .plc-inspect .link:disabled{color:var(--muted);cursor:default}
+.plc .plc-inspect [data-phase]{margin-left:auto;color:#b1b9c4;font-variant-numeric:tabular-nums}
+.plc .plc-code-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:10px 18px;margin:14px 0}
+.plc .plc-code-grid>*{min-width:0}
+.plc .plc-code-grid pre{margin:0;overflow:auto;max-width:100%;line-height:1.75}
+.plc .plc-code-grid [data-scan-call]{padding:12px;background:#111418;border-radius:8px;color:#dce3ec}
+.plc .plc-python [data-python-file]{padding:7px 0}
+.instrument .pi-history{margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.instrument .pi-history h4{margin:0;font-size:1rem}
+.instrument .pi-saved:not([hidden]){
+ display:flex;gap:8px 14px;align-items:center;justify-content:space-between;
+ color:#c2cbd5;line-height:1.8;font-size:.92rem;padding:10px 0;overflow-wrap:anywhere
+}
+.instrument .pi-saved+.pi-saved{border-top:1px solid var(--border)}
+.instrument .pi-saved .link{flex-shrink:0}
+.instrument .pi-saved-actions{flex:none;display:flex;flex-wrap:wrap;gap:6px 12px}
+.instrument #piDelta:not([hidden]){margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:9px}
+.instrument #piDelta dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 0}
+.instrument #piDelta dt{font-size:.85rem;color:#b1b9c4}
+.instrument #piDelta dd{font-variant-numeric:tabular-nums;margin:4px 0 0;font-size:.94rem}
+.instrument #piLocate{margin-top:6px}
+.instrument #mesChecks{
+ list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;
+ background:var(--border);border:1px solid var(--border);border-radius:9px;
+ margin:18px 0 0;padding:0;overflow:hidden;font-size:.86rem;line-height:1.6
+}
+.instrument #mesChecks li{display:grid;gap:3px;padding:10px;background:#121619;color:#c8d0da}
+.instrument #mesChecks b{font-weight:550}
+.instrument #mesTrace[hidden],.instrument #mesBranches:empty{display:none}
+.instrument #mesPath strong{
+ display:block;margin-top:5px;color:var(--accent);letter-spacing:.025em;
+ font-family:var(--mono);font-size:1rem;line-height:1.6;overflow-wrap:anywhere
+}
+.instrument #mesTrace .link:disabled{color:var(--muted);cursor:default}
+.instrument .mes-over tr[data-flagged] td{
+ background:#392c21;color:#ffd2a3;border-top-color:#765334
+}
+.instrument :is(#mesData,#mesResult) tr[data-flagged] td:first-child{
+ color:#ffc17c;box-shadow:inset 3px 0 #ffb36d
+}
+.instrument #mesFiles[hidden],.instrument .pi-history[hidden]{display:none}
+.fix-case .fix-reason:not(:empty){display:block;margin-top:8px;overflow-wrap:anywhere;line-height:1.75}
+@container workbench (max-width:1100px){
+ .instrument #mesChecks,.instrument #piDelta dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:570px){
+ .plc .plc-inspect [data-phase]{margin-left:0}
+ .instrument .pi-saved:not([hidden]){flex-direction:column;align-items:flex-start}
+ .instrument #piDelta dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

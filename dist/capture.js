@@ -20,25 +20,33 @@ void loop() {
 // The input contract is deliberately small. Never reorder or interpolate samples.
 function parseCapture(input){
  const lines=input.replace(/^\uFEFF/,'').split(/\r\n?|\n/),rows=[],problems=[];
- let cols=0,col=0,timeIndex=-1,started=false,gaps=0,firstTime=null;
+ let cols=0,col=0,timeIndex=-1,firstData=-1,gaps=0,firstTime=null;
  const issue=(line,msg)=>problems.push({line,msg});
- for(let i=0;i<lines.length;i++){
-  const text=lines[i].trim();if(!text)continue;
+ let end=lines.length;
+ while(end&&!lines[end-1].trim())end--;
+ for(let i=0;i<end;i++){
+  const text=lines[i];
+  if(!text.trim()){
+   if(firstData>=0&&cols===1)issue(i+1,'单列数据中间的空行按丢样处理。请核对原始记录。');
+   continue;
+  }
   const cells=text.split(/[,，;\t]/).map(s=>s.trim().replace(/^"(.*)"$/,'$1').trim());
-  if(!started){
-   started=true;
+  if(firstData<0){
+   firstData=i;
    const names=cells.map(v=>v.toLowerCase().replace(/[\s_°()（）]/g,''));
    const h=names.findIndex(s=>['温度','温度c','温度℃','tempc','temperature','temperaturec','temp','celsius'].includes(s));
    if(h>=0){
     col=h;timeIndex=names.findIndex(s=>['时间s','times','time','时间','sec','秒','t','s','second'].includes(s));cols=cells.length;
-    if(cols>1&&timeIndex<0)issue(i+1,'表头缺少秒数列，请将时间列命名为 time_s。');
+    if(cols>1&&timeIndex<0){issue(i+1,'表头缺少秒数列，请将时间列命名为 time_s。');break}
+    firstData=i+1;
     continue;
    }
    if(cells.length<=2){cols=cells.length;col=cols-1;timeIndex=cols===2?0:-1}
   }
   if(rows.length>=600){issue(i+1,'最多分析 600 条，请截取一段数据。');break}
   if(!cols||cells.length!==cols){issue(i+1,'列数不一致。可选单列温度，或用“秒数,温度”两列。');continue}
-  const val=cells[col],t=timeIndex<0?rows.length:Number(cells[timeIndex]);
+  // 单列每一行占一秒。按原始行号而非有效行数计时，坏行不能把前后读数拼接成连续命中。
+  const val=cells[col],t=timeIndex<0?i-firstData:Number(cells[timeIndex]);
   if(timeIndex>=0&&(!/^\d+(?:\.\d+)?$/.test(cells[timeIndex])||t>1e9)){issue(i+1,'时间应为非负秒数。');continue}
   if(!/^-?\d+(?:\.\d+)?$/.test(val)||+val< -50||+val>150){issue(i+1,'温度需在 −50 至 150 °C 之间，请去掉单位或补全空值。');continue}
   const last=rows.at(-1);
@@ -55,7 +63,7 @@ function captureTransfer(data){
  if(data.problems.length)return {error:'先按行号修正数据，再送入实验。'};
  if(rows.length<4)return {error:'至少需要 4 条有效读数。'};
  if(rows.slice(1).some(r=>r.gap))return {error:'实验按每秒一次回放，请选取连续采样的片段。'};
- if(rows.some(r=>r.v<70||r.v>85||Math.abs(Math.round(100*r.v)-100*r.v)>1e-7))return {error:'实验温区为 70 至 85 °C，最多两位小数。其余数据可在此查看、导出。'};
+ if(rows.some(r=>r.v<70||r.v>85||Number(r.v.toFixed(2))!==r.v))return {error:'实验温区为 70 至 85 °C，最多两位小数。其余数据可在此查看、导出。'};
  return {series:rows.map(r=>r.v)};
 }
 function temperaturePlot(data,pos){
@@ -96,7 +104,7 @@ function capturePage(){
  frame(`${crumbs([['floor','实训中心'],[null,'温度采集台']])}<div class="page-title"><div><h1>温度采集台</h1><p>先用示例看曲线，再换成设备日志。采样原文仅在本页会话中保留，送入实验的数值会存到本机。</p></div><button class="btn secondary sm" id="saveCsv">${icon('download')}导出有效数据</button></div>
  <div class="capture-grid">
  <section class="panel"><h2>采样输入</h2><div class="actions"><label class="btn secondary sm" for="openCsv">选择文件<input type="file" class="sr-only" id="openCsv" accept=".csv,.tsv,.txt"></label><button id="sampleOK" class="link">示例数据</button><button id="sampleBad" class="link">异常日志</button></div>
- <p>可从表格粘贴单列温度，或用逗号、制表符分隔秒数和温度。支持 UTF-8 文件，最多 600 条。</p>
+ <p>可粘贴单列温度，每行按一秒计，中间的空行或坏行会留下时间缺口。也可用逗号或制表符分隔秒数和温度。支持 UTF-8 文件，最多 600 条。</p>
  <textarea rows="10" aria-label="采样原文" id="rawSamples" spellcheck="false" maxlength="65536"></textarea>
  <div class="section-row"><small id="originLabel"></small><button class="link" id="clearData">清空</button></div><p id="fileNote" role="status"></p>
  <details id="boardIntro"><summary>从开发板串口读取</summary>
@@ -124,7 +132,11 @@ function capturePage(){
   const total=data.rows.length,bad=data.problems.length;
   $('#sampleTotals').innerHTML=[['读数',total],['最低',data.min],['最高',data.max],['均值',+data.avg.toFixed(2)]].map(([k,v])=>`<span>${k}<b>${total?v:'—'}</b></span>`).join('');
   cursor.max=Math.max(0,total-1);cursor.value=cursor.max;cursor.disabled=total<2;plot();
-  $('#cleanStatus').innerHTML=`<p>${data.assumed?'单列数据按每秒一次解释。':''}${data.gaps?`有 ${data.gaps} 处间隔不等于 1 秒，首处在第 ${data.firstTime} 行，曲线在此断开。`:''}${bad?`有 ${bad} 处格式错误。点击下方行号定位。`:total&&!data.gaps?'数据检查通过。':''}</p>`+data.problems.slice(0,5).map(v=>`<button data-line="${v.line}">第 ${v.line} 行 · ${v.msg}</button>`).join('');
+  const gap=data.gaps?`有 ${data.gaps} 处间隔不等于 1 秒，首处在第 ${data.firstTime} 行，曲线在此断开。`:'';
+  const errors=bad?`有 ${bad} 处格式错误。点击下方行号定位。${total?'导出会跳过错误行，保留原秒数。':''}`:'';
+  const message=total&&data.assumed?'单列按每秒一次解释。':'';
+  $('#cleanStatus').innerHTML=`<p>${message}${gap}${errors}${total&&!bad&&!data.gaps?'数据检查通过。':''}</p>`
+   +data.problems.slice(0,5).map(v=>`<button data-line="${v.line}">第 ${v.line} 行 · ${v.msg}</button>`).join('');
   $('#transferTip').textContent=transfer.error||`将最后 ${transfer.series.length} 条读数从第 0 秒开始回放，沿用现有阈值。`;
   send.disabled=!!transfer.error||!!job;$('#saveCsv').disabled=!total;
  }
@@ -165,7 +177,8 @@ function capturePage(){
    if(!live||active.stopped)return;
    note.textContent='等待数据，请检查波特率和换行符。';
    await serialSession(port,baud,active,lines=>{
-    serialRows.push(...lines.filter(v=>v.trim()).map(v=>v.length>100?'行长超过 100 字符':v));serialRows=serialRows.slice(-600);
+    // 保留空行的位置，让手动输入、文件与串口共用相同的丢样判据。
+    serialRows.push(...lines.map(v=>v.length>100?'行长超过 100 字符':v));serialRows=serialRows.slice(-600);
     if(!timer)timer=setTimeout(()=>{timer=null;if(live&&serialRows.length)load(serialRows.join('\n'),'串口采集')},150);
     note.textContent='接收中，停止采集后可将数据送入实验。';
    });

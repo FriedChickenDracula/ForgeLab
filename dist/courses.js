@@ -190,7 +190,7 @@ window.courses = {
         answer: 1,
         explain: "达到 80 ℃ 触发，在 77 ℃ 保持报警，到 75 ℃ 解除。最后回到 78 ℃ 时仍为正常。"
       },
-      source: { name: "Ignition · Tag Alarm Properties", url: "https://docs.inductiveautomation.com/docs/8.1/platform/tags/tag-properties/tag-alarm-properties" }
+      source: { name: "Ignition 8.1 · Tag Alarm Properties", url: "https://docs.inductiveautomation.com/docs/8.1/platform/tags/tag-properties/tag-alarm-properties" }
     },
     {
       title: "回放日志，验证报警逻辑",
@@ -246,7 +246,7 @@ window.courses = {
         answer: 0,
         explain: "向左 50 mm 对应横坐标减 60，向上 50 mm 对应屏幕纵坐标也减 60，因此得到 (240, 190)。"
       },
-      source: { name: "华盛顿大学 · 平面机械臂坐标与运动学", url: "https://faculty.washington.edu/chx/teaching/robotics/8-Jacobean-And-Manipulator-Velocity.pdf#page=2" }
+      source: { name: "华盛顿大学 · 平面机械臂坐标与运动学（PDF）", url: "https://faculty.washington.edu/chx/teaching/robotics/8-Jacobean-And-Manipulator-Velocity.pdf#page=2" }
     },
     {
       title: "从肩角算出肘关节位置",
@@ -300,7 +300,7 @@ window.courses = {
         answer: 1,
         explain: "第一根杆向上 120 mm，第二根杆的绝对角度为 0°，从肘部向右再走 90 mm。"
       },
-      source: { name: "Modern Robotics · 正运动学与空间坐标系", url: "https://modernrobotics.northwestern.edu/nu-gm-book-resource/4-1-1-product-of-exponentials-formula-in-the-space-frame/" }
+      source: { name: "Modern Robotics §4.1.1 · 空间坐标系下的指数积公式", url: "https://modernrobotics.northwestern.edu/nu-gm-book-resource/4-1-1-product-of-exponentials-formula-in-the-space-frame/" }
     },
     {
       title: "判断目标能否到达",

@@ -80,18 +80,25 @@ function projectSource(id){
  const p=projects[id],i=p.starter.indexOf('def main():');
  const portion=s=>s.slice(0,s.indexOf('def main():')).trimEnd()+'\n';
  const harness=p.starter.slice(i);
- const names=Array.from(harness.matchAll(/^\s*\("([^"]+)", /gm),m=>m[1]);
+ const names=Array.from(harness.matchAll(/^        \("([^"]+)", \[/gm),m=>m[1]);
  return {starter:portion(p.starter),solution:portion(p.solution),harness,names};
 }
 function parseOutput(id,output){
  const {names}=projectSource(id);
- const lines=output.trim().split(/\r?\n/).slice(-names.length);
+ const lines=output.trim().split(/\r?\n/).slice(-names.length-1);
+ if(lines.shift()!==projects[id].contract.stamp)return names.map(()=>null);
  return names.map((name,i)=>lines[i]==='通过 '+name?true:lines[i]==='待完成 '+name?false:null);
+}
+// 旧版输出仍可查阅。必须由学生主动重新运行后，才能按新规则计分。
+function studioNeedsRetest(id){
+ const record=state.ide[id];
+ return !!(record?.run&&record.run.code===record.code&&!record.run.error&&parseOutput(id,record.run.output).includes(null));
 }
 function studioRecord(id){
  const record=state.ide[id],count=projectSource(id).names.length;
- if(!record?.run||record.run.code!==record.code)return null;
+ if(!count||!record?.run||record.run.code!==record.code)return null;
  const flags=parseOutput(id,record.run.output);
+ if(!record.run.error&&flags.includes(null))return null;
  const passed=record.run.error?0:flags.filter(Boolean).length;
  return {passed,count,all:passed===count,flags};
 }
@@ -101,16 +108,17 @@ function studio(id){
  const saved=state.ide[id]??={code:part.starter};
  frame(`${crumbs([['projects','项目工坊'],['project/'+id,p.title],[null,'在线编程']])}
  <div class="lab-head"><h1>${p.title}</h1><button class="btn secondary sm" id="studioDownload">${icon('download')}下载当前代码</button></div>
- <div class="ai-learn-buttons">${askStrip(1)}${link('docs/'+id,'工程文档','note','secondary sm')}</div>
+ <div class="ai-learn-buttons">${askStrip(1)}${link('replay/'+id,'场景联调','play','secondary sm')}${link('docs/'+id,'工程文档','note','secondary sm')}${action('bundle','项目交付包','download','secondary sm',`data-id="${id}"`)}</div>
  <div class="work-split">
  <section class="program panel"><div class="studio-bar"><span>${icon('code',18)}${p.filename}</span><span id="saveStatus"></span>
  <button id="jumpTodo" class="subtle">定位 TODO</button><button id="resetCode" title="恢复起步代码" aria-label="恢复起步代码">${icon('reset')}</button></div>
- <div id="codeArea"><textarea id="plainCode" maxlength="120000" aria-label="项目代码编辑器" spellcheck="false">${escapeText(saved.code)}</textarea></div>
+ <div id="codeArea"><textarea id="plainCode" maxlength="120000" aria-label="项目代码编辑器" spellcheck="false"></textarea></div>
  <div class="run-buttons"><span>Python 3.12 <small>· Ctrl / ⌘ + Enter</small></span>
  <button class="btn secondary sm" id="stopCode" hidden>停止</button><button class="btn primary sm" id="runCode">${icon('play',15)}运行测试</button></div></section>
  <section class="panel console"><div class="run-tabs"><button data-console="guide">任务</button><button data-console="tests">测试 <span id="passedCount"></span></button><button data-console="bench">自测</button><button data-console="log">输出</button></div>
  <div id="runStatus" role="status"></div>
  <section id="guide"><p>${p.goal}</p><p class="muted">补全编辑区的函数后运行测试。首次运行会按需加载约 14 MB 的 Python 环境，代码在本浏览器内执行。</p>
+ <p><b>返回值要求</b>　${p.contract.fn}() 应返回${p.contract.require}。${p.contract.other}</p>
  ${p.steps.map((s,n)=>`<details><summary>${n+1}. ${s.title}</summary><p>${s.text}</p><p>${s.check}</p></details>`).join('')}
  <details><summary>查看只读测试代码</summary>${codeBlock(part.harness)}</details></section>
  <section id="tests" hidden></section><section id="bench" hidden></section><section id="log" hidden></section>
@@ -119,6 +127,10 @@ function studio(id){
  <div class="advance">${link('project/'+id,'项目说明与参考实现','book','secondary')}${action('report','导出记录','download','secondary',`data-id="${id}"`)}</div>`,'studio-page');
  let active=true,editor,abort,tab='',snapshot,previous;
  const area=$('#codeArea'),run=$('#runCode'),status=$('#runStatus'),plain=$('#plainCode'),stop=$('#stopCode');
+ plain.value=saved.code;
+ function syncDoc(){
+  if(state.docs?.[id]&&window.AIDocs?.sync)state.docs[id]=window.AIDocs.sync(state.docs[id],saved)||state.docs[id];
+ }
  function saveIndicator(){$('#saveStatus').textContent=memoryOnly?'仅当前页有效':'本机已保存'}
  const bench=mountBench($('#bench'),id,tryBench,jumpFunction);
  function show(t){
@@ -129,7 +141,11 @@ function studio(id){
  function refreshStatus(){
   const res=studioRecord(id);
   const old=saved.run&&saved.run.code!==saved.code;
-  status.textContent=tab==='bench'?bench.summary():!res?(old?'代码已更新，请重新运行':'就绪 · '+part.names.length+' 项测试'):saved.run.error?'运行未完成，请查看输出':res.all?'全部通过 · 结果已记入项目记录':`通过 ${res.passed} 项，点击用例定位代码`;
+  if(tab==='bench')status.textContent=bench.summary();
+  else if(studioNeedsRetest(id))status.textContent='待复测 · 点击「运行测试」按新规则验收';
+  else if(!res)status.textContent=old?'代码已更新，请重新运行':'就绪 · '+part.names.length+' 项测试';
+  else if(saved.run.error)status.textContent='运行未完成，请查看输出';
+  else status.textContent=res.all?'全部通过 · 结果已记入项目记录':`通过 ${res.passed} 项，点击用例定位代码`;
   status.classList.toggle('allpassed',tab!=='bench'&&!!res?.all&&!abort);
  }
  function jumpFunction(fn){
@@ -147,16 +163,21 @@ function studio(id){
   $('#passedCount').textContent=res?`${res.passed}/${res.count}`:'';
   const flags=res&&!saved.run.error?res.flags:[];
   const old=saved.run&&saved.run.code!==saved.code;
-  $('#tests').innerHTML=(old?'<p class="muted">代码已修改，运行后查看新结果。</p>':'')+part.names.map((name,i)=>{
+  const pending=studioNeedsRetest(id);
+  const note=old?'代码已修改，运行后查看新结果。':pending?'上次输出缺少当前验收标记。代码和旧输出均已保留，重新运行后才能确认返回类型及边界行为。':'';
+  const lines=flags.length?saved.run.output.split(/\r?\n/).reverse():[];
+  $('#tests').innerHTML=(note?`<p class="muted">${note}</p>`:'')+part.names.map((name,i)=>{
    const flag=flags[i],tip=studioTips[id][i];
-   return `<button class="testcase ${flag===true?'pass':flag===false?'fail':''}" data-fn="${tip[0]}">${icon(flag===true?'check':flag===false?'close':'code',18)}<span>${name}${flag===false?`<small>${tip[1]}</small>`:''}</span><code>${tip[0]}()</code></button>`;
+   const prefix=`核对 ${name} `,detail=lines.find(l=>l.startsWith(prefix))?.slice(prefix.length,prefix.length+560);
+   const hint=flag===false?`<small>${tip[1]}</small>${detail?`<small style="overflow-wrap:anywhere">${escapeText(detail)}</small>`:''}`:'';
+   return `<button class="testcase ${flag===true?'pass':flag===false?'fail':''}" data-fn="${tip[0]}">${icon(flag===true?'check':flag===false?'close':'code',18)}<span>${name}${hint}</span><code>${tip[0]}()</code></button>`;
   }).join('')+'<small>点击用例定位相关函数</small>';
   const log=$('#log');log.innerHTML='';
   if(saved.run){
    const err=saved.run.error;
    const ln=err?.match(/File "[^"]+\.py", line (\d+)/g)?.pop()?.match(/(\d+)$/)?.[1];
    if(ln&&Number(ln)<=saved.code.split('\n').length)log.innerHTML=`<button class="link" id="lineJump">定位第 ${ln} 行</button>`;
-   const pre=document.createElement('pre');pre.textContent=(old?'上次运行的输出，当前代码已更改\n\n':'')+(saved.run.output+err||'无输出');log.append(pre);
+   const pre=document.createElement('pre');pre.textContent=(note?note+'\n\n':'')+([saved.run.output,err].filter(Boolean).join('\n')||'无输出');log.append(pre);
    if($('#lineJump'))$('#lineJump').onclick=()=>locate(+ln);
   }else log.innerHTML='<p>运行后在这里查看程序输出和报错。</p>';
   if(!abort)refreshStatus();
@@ -164,7 +185,7 @@ function studio(id){
  function edit(value){
   if(saved.code===value)return;
   const wasCurrent=saved.run?.code===saved.code;
-  saved.code=value;bench.changed();persist();saveIndicator();
+  saved.code=value;bench.changed();syncDoc();persist();saveIndicator();
   if(wasCurrent||saved.run?.code===value)refresh();else if(tab==='bench'&&!abort)refreshStatus();
  }
  function replace(text){if(editor)editor.replace(text);else{plain.value=text;edit(text)}}
@@ -194,7 +215,10 @@ function studio(id){
   abort=runPython(snapshot+'\n\n'+part.harness,p.filename,x=>{status.textContent=x},result=>{
    if(!active)return;abort=null;busy(false);
    saved.run={code:snapshot,output:result.output||'',error:result.error||''};
-   persist();refresh();saveIndicator();show(result.error?'log':'tests');
+   if(!saved.run.error&&parseOutput(id,saved.run.output).includes(null)){
+    saved.run.error='未读到完整的测试结论。请减少调试输出，确认代码能执行到最后，再运行测试。';
+   }
+   syncDoc();persist();refresh();saveIndicator();show(saved.run.error?'log':'tests');
    if(snapshot!==saved.code)status.textContent='运行期间代码有变动，请重新测试';
    if(!memoryOnly&&studioRecord(id)?.all){toast('全部用例通过，测试结果已保存')}
   });
@@ -212,7 +236,8 @@ function studio(id){
  $('#tests').onclick=e=>{const b=e.target.closest('button[data-fn]');if(b)jumpFunction(b.dataset.fn)};
  $('#studioDownload').onclick=()=>download(p.filename,saved.code+'\n\n'+part.harness);
  $$('[data-console]').forEach(b=>b.onclick=()=>show(b.dataset.console));
- refresh();show(location.hash.endsWith('/bench')?'bench':studioRecord(id)?saved.run.error?'log':'tests':'guide');saveIndicator();
+ const initial=studioNeedsRetest(id)||studioRecord(id)?(saved.run.error?'log':'tests'):'guide';
+ refresh();show(location.hash.endsWith('/bench')?'bench':initial);saveIndicator();
  cleanup=()=>{active=false;abort?.();editor?.destroy()};
 }
 

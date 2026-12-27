@@ -65,14 +65,36 @@ window.topicCAN=(()=>{
  function mount(root,prev,save){
   let d=clean(prev||{}),step=0;
   const q=s=>root.querySelector(s);
+  function updateBus(advancing=false){
+   const grid=q('.can-cols'),next=q('[data-w=step]');
+   if(!grid)return;
+   grid.querySelectorAll('[data-bit]').forEach((b,i)=>{
+    const bus=i<step?race.A[i]:'·';
+    b.lastElementChild.textContent=bus;
+    b.classList.toggle('now',i===step-1);
+    b.setAttribute('aria-label',`b${10-i}，A 为 ${race.A[i]}，B 为 ${race.B[i]}，总线${bus==='·'?'待回放':'为 '+bus}`);
+   });
+   const current=q('.can-cols .now');
+   if(current&&grid.scrollWidth>grid.clientWidth){
+    grid.scrollLeft=current.offsetLeft-(grid.clientWidth-current.offsetWidth)/2;
+   }else grid.scrollLeft=0;
+   q('[data-bus-note]').textContent=!step?'总线上的 0 为显性，1 为隐性。':
+    `b${11-step}，总线为 ${race.A[step-1]}。`+(step<=race.k?'两者在这一位相同。':`b${race.bit} 之后，退出仲裁的节点停止发送。总线行只保留获胜节点的后续位。`);
+   next.disabled=step===11;
+   if(advancing&&next.disabled)q('[data-w=back]').focus({preventScroll:true});
+  }
+  function sampleLabel(i){
+   const [t,id,bytes]=log[i];
+   return `已选 ${t} ms　·　${id!=='184'?'其他消息':bytes.length<8?'记录不完整':'长度符合'}`;
+  }
   function sheet(){
    if(d.idx===0)return `<div class="can-board"><div class="section-row"><h3>标准数据帧 · ID</h3><small>高位在左</small></div>
    <p>按列比较 A 与 B，选择第一次出现分歧的位。</p><div class="can-cols">${['位','A','B','总线'].map(t=>`<strong>${t}</strong>`).join('')}
-   ${Array.from(race.A,(v,i)=>`<button class="${i===step-1?'now':''}" data-bit="${10-i}" aria-label="b${10-i}，A 为 ${v}，B 为 ${race.B[i]}" aria-pressed="${10-i===d.bit}"><small>${10-i}</small><b>${v}</b><b>${race.B[i]}</b><b>${i>=step?'·':race.A[i]}</b></button>`).join('')}</div>
-   <div class="actions"><button class="btn secondary sm" data-w="step">观察下一位</button><button class="link" data-w="back">从头回放</button></div><p>${!step?'总线上的 0 为显性，1 为隐性。':step<=race.k?'两者在这一位相同。':`b${race.bit} 之后，退出仲裁的节点停止发送。下方总线行只保留获胜节点的后续位。`}</p></div>`;
+   ${Array.from(race.A,(v,i)=>`<button data-bit="${10-i}" aria-pressed="${10-i===d.bit}"><small>${10-i}</small><b>${v}</b><b>${race.B[i]}</b><b>·</b></button>`).join('')}</div>
+   <div class="actions"><button class="btn secondary sm" data-w="step">观察下一位</button><button class="link" data-w="back">从头回放</button></div><p data-bus-note aria-live="polite" aria-atomic="true"></p></div>`;
    const i=d.idx===1?d.sample:d.target;
    return `<h3>离线记录 · 0x184</h3><p>混合日志中的 ID 和字节用十六进制，时间以毫秒计。点击行选择样本。</p>
-   <div class="can-log"><div><span>时间</span><span>ID</span><span>长度</span><span>字节</span></div>${log.map(([t,k,v],j)=>`<button data-sample="${j}" aria-pressed="${i===j}"><span>${t} ms</span><span>${k}</span><span>${v.split(' ').length}</span><span>${v}</span></button>`).join('')}</div><p>已选 ${log[i][0]} ms　·　${log[i][1]!=='184'?'其他消息':log[i][2].length<8?'记录不完整':'长度符合'}</p>`;
+   <div class="can-log"><div><span>时间</span><span>ID</span><span>长度</span><span>字节</span></div>${log.map(([t,k,v],j)=>`<button data-sample="${j}" aria-pressed="${i===j}"><span>${t} ms</span><span>${k}</span><span>${v.split(' ').length}</span><span>${v}</span></button>`).join('')}</div><p aria-live="polite">${sampleLabel(i)}</p>`;
   }
   function draw(){
    const t=tests[d.idx];
@@ -81,7 +103,7 @@ window.topicCAN=(()=>{
    ${d.idx===0?`<div class="presets">${['A','B'].map(x=>`<button data-win="${x}" aria-pressed="${d.win===x}">节点 ${x}</button>`).join('')}</div><p>${d.bit===null?'尚未选位':'已选 b'+d.bit}</p>`:d.idx===1?`<p>转速 = (B0 + 256 × B1) × 0.25<br>温度 = B2 − 40</p><label>转速 / rpm<input type="number" step="0.25" data-inp="rpm" value="${d.rpm}"></label><label>温度 / °C<input type="number" data-inp="temp" value="${d.temp}"></label>`:''}
    <div class="actions"><button data-w="check" class="btn primary sm">核对判断</button><button class="link" data-w="csv">导出日志</button></div>
    <p id="canStatus" role="status">${d.pass[d.idx]?'本项已通过':''}</p><details><summary>思路提示</summary><p>${t[2]}</p></details></div></div>`;
-   if(step===11)q('[data-w=step]').disabled=true
+   if(d.idx===0)updateBus();
   }
   const store=()=>{d=clean(d);save({...d,pass:d.pass.slice()})};
   root.oninput=e=>{const k=e.target.dataset.inp;if(!k)return;d[k]=e.target.value;d.pass[1]=false;store();q('#canStatus').textContent='';q('[data-can="1"]').textContent=tests[1][0]};
@@ -89,19 +111,33 @@ window.topicCAN=(()=>{
    const b=e.target.closest('button');if(!b)return;
    const o=b.dataset;
    if(o.w==='csv')return csvFile('虚拟CAN日志.csv',['时间_ms','ID_hex','字节_hex'],log);
-   if(o.can!==undefined)d.idx=+o.can;
+   if(o.can!==undefined){
+    d.idx=+o.can;store();draw();
+    q(`[data-can="${d.idx}"]`).focus({preventScroll:true});return;
+   }
+   if(o.w==='step'||o.w==='back'){
+    step=o.w==='step'?Math.min(11,step+1):0;
+    updateBus(true);return;
+   }
    if(o.bit!==undefined)d.bit=+o.bit;
    if(o.win)d.win=o.win;
    if(o.sample!==undefined)d[d.idx===1?'sample':'target']=+o.sample;
-   if(o.w==='step')step=Math.min(11,step+1);
-   if(o.w==='back')step=0;
    if(o.w==='check'){
-    const pass=checks[d.idx](d);d.pass[d.idx]=pass;store();draw();
+    const pass=checks[d.idx](d);d.pass[d.idx]=pass;store();
+    q(`[data-can="${d.idx}"]`).textContent=(pass?'✓ ':'')+tests[d.idx][0];
     q('#canStatus').classList.toggle('oktext',pass);
     q('#canStatus').textContent=pass?(d.done?d.summary:'通过。'+['A 的 0 压过 B 的 1。','原始转速是 516，温度字节为十进制 67。','上次有效数据在 40 ms，120 ms 收到下一条完整记录。'][d.idx]):[d.bit===null?'先点选一位。':d.bit!==race.bit?'检查最高位起的第一个不同位。':'该位发送 0 的节点获胜。',d.sample!==1?'请选择 20 ms 的记录。':+d.rpm!==row20[0]?'转速不符，请先把 B1 左移 8 位。':'请把 B2 从十六进制转成十进制再减 40。',replay(d.target).status==='有效'?'所选时刻仍有未过期的读数。检查最后一条有效记录的时间。':'请定位第一次过期的位置。'][d.idx];
     return
    }
-   store();draw()
+   store();
+   const field=o.bit!==undefined?'bit':o.win?'win':'sample';
+   root.querySelectorAll(`[data-${field}]`).forEach(button=>button.setAttribute('aria-pressed',button===b));
+   if(o.bit!==undefined)q('.sx-settings .presets+p').textContent='已选 b'+d.bit;
+   if(o.sample!==undefined)q('.can-log+p').textContent=sampleLabel(+o.sample);
+   const passed=d.pass[d.idx];
+   q(`[data-can="${d.idx}"]`).textContent=(passed?'✓ ':'')+tests[d.idx][0];
+   q('#canStatus').classList.toggle('oktext',passed);
+   q('#canStatus').textContent=passed?'本项已通过':'';
   };
   draw();return ()=>{root.onclick=null;root.oninput=null}
  }

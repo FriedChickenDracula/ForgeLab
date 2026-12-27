@@ -1,0 +1,33 @@
+.library-page .page-title{flex-wrap:wrap}
+.reader-inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(14rem,30%);gap:12px;margin-bottom:14px}
+.reader-inputs .searchbox,.reader-inputs select{margin:0;max-width:none;min-width:0;width:100%}
+.reader-inputs .searchbox:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px #bcf75130}
+.reader-inputs select{padding:8px 12px;border:1px solid #535861;border-radius:9px;background:#131519}
+.reader-filters .presets button{min-height:38px}
+.reader-summary{display:flex;align-items:center;gap:16px;margin:18px 0 12px;min-height:36px}
+.reader-summary #readerCount{margin:0}
+#readerReset{font-size:.9rem}
+#readerReset[hidden]{display:none}
+#readerResults{align-items:start}
+#readerResults:has(>.paper:only-child){grid-template-columns:minmax(0,48rem)}
+.paper,.paper a,.paper-top,.reading-task{min-width:0;overflow-wrap:anywhere}
+.paper .paper-top a{line-height:1.55}
+.paper .bookmark{width:38px;height:38px}
+.paper .reading-task{padding:10px 14px;background:#10131780;border-left:2px solid #72864d;margin:0 0 16px;color:#d6e2ca;font-size:.92rem;line-height:1.75}
+.paper .reading-task summary{font-size:inherit;font-weight:500;cursor:pointer}
+.paper .reading-task summary::marker{color:var(--accent)}
+.paper .reading-task[open] summary,.paper .reading-task summary:hover{color:var(--accent)}
+.paper .reading-task div{margin-top:8px;color:#ccd4dd}
+.guide-box .reading-more,.paper .reading-prerequisite{display:flex;width:fit-content;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.paper .reading-prerequisite{color:var(--accent);margin-top:8px;font-size:.88rem}
+.guide-box .reading-first{margin:12px 0 0}
+@media(max-width:760px){
+ .reader-inputs{grid-template-columns:minmax(0,1fr);gap:10px}
+ .reader-inputs select{min-height:44px}
+ .reader-filters .presets button,.paper .bookmark{min-height:42px}
+ .paper .bookmark{width:42px}
+ .guide-box{padding:12px}
+ .paper .reading-task{padding:9px 11px}
+ .library-page .paper-lessons{gap:5px 15px}
+ .reader-summary{margin:10px 0}
+}

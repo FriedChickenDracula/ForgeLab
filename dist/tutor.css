@@ -1,0 +1,81 @@
+/* Keep the question box within reach while reading a long exchange. */
+dialog.tutor-modal[open] {
+  display:flex;
+  flex-direction:column;
+  width:min(696px,calc(100% - 24px));
+  max-height:94vh;
+  max-height:94dvh;
+  padding:22px 24px;
+  overflow:auto;
+}
+.tutor-modal > * {min-width:0;flex:none}
+.tutor-modal [hidden] {display:none!important}
+.tutor-modal .modal-title {margin:0 0 8px}
+.tutor-modal .local-explain {gap:6px 10px;font-size:.87rem;color:#c0c8ce}
+.tutor-modal #restartTutor {margin-inline-start:auto;color:#cadeec;font-size:.86rem;min-height:30px}
+.tutor-modal #restartTutor:hover {color:var(--accent)}
+.tutor-modal #tutorThread {
+  max-height:min(60dvh,590px);
+  min-height:min(170px,36dvh);
+  flex:0 1 auto;
+  position:relative;
+  scrollbar-gutter:stable;
+  scroll-padding-block:8px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  overflow-wrap:anywhere;
+  outline-offset:2px;
+}
+.tutor-modal #tutorThread:empty {display:none}
+.tutor-modal .tutor-turn {padding:8px 8px 8px 4px}
+.tutor-modal .tutor-turn + .tutor-turn {border-top:1px solid #353c41;padding-top:18px}
+.tutor-modal .tutor-q {padding:7px 13px;line-height:1.55;white-space:pre-wrap;font-size:.95rem}
+.tutor-modal .tutor-a {border:0;margin:0;padding:12px 0 3px;min-width:0}
+.tutor-modal .tutor-origin {gap:7px;margin:0 0 8px;flex-wrap:nowrap;line-height:1.55;width:fit-content}
+.tutor-modal .tutor-origin:hover {text-decoration:underline;text-underline-offset:3px}
+.tutor-modal .tutor-a > p {color:#e3e8ed;line-height:1.72;margin:5px 0}
+.tutor-modal .tutor-a > .tutor-why {display:block;font-size:.89rem;color:#b7c4cb;margin:6px 0}
+.tutor-modal .tutor-quote {margin:12px 0 0;padding:9px 14px;border-left:3px solid #8fbebd;background:#20292e;border-radius:0 8px 8px 0}
+.tutor-modal .tutor-quote b {font-size:.88rem;color:#a8dfd8}
+.tutor-modal .tutor-quote p {margin:3px 0;color:#e0e9ed;line-height:1.7}
+.tutor-modal .tutor-a .why-tutor {margin-top:8px}
+.tutor-modal .why-tutor summary {line-height:1.5;color:#b8c2ca;padding-block:3px;cursor:pointer}
+.tutor-modal .why-tutor summary:hover {color:#eef4f8}
+.tutor-modal .tutor-source p {margin:4px 0 10px;font-size:.93rem;color:#ccd6df}
+.tutor-modal .tutor-links {gap:3px 18px;margin-top:8px}
+.tutor-modal .tutor-links .link {white-space:normal;line-height:1.55;min-height:30px;min-width:0}
+.tutor-modal .followup {margin-top:7px}
+.tutor-modal .presets button {min-height:35px;color:#dde4e8}
+.tutor-modal .tutor-picks {display:grid;gap:7px;margin-top:12px}
+.tutor-modal .tutor-picks button,
+.tutor-modal .tutor-step {display:flex;align-items:baseline;justify-content:space-between;text-align:start;flex-direction:row;gap:3px 14px;flex-wrap:wrap;border:1px solid #394147;border-radius:9px;background:#23272c;padding:10px 13px}
+.tutor-modal .tutor-step {margin-top:8px}
+.tutor-modal .tutor-step span {font-size:.9rem;color:#b6c1cb}
+.tutor-modal .tutor-picks button:hover,
+.tutor-modal .tutor-step:hover {border-color:#93bb62}
+.tutor-modal .tutor-picks button:hover b {color:var(--accent)}
+.tutor-modal .quiz {margin:12px 0 0}
+.tutor-modal .quiz .actions {display:flex;flex-wrap:wrap;margin-top:12px}
+.tutor-modal #askTutor {margin-top:5px;border-top:1px solid #383d43;padding-top:3px}
+.tutor-modal #askTutor textarea {max-height:20dvh;min-height:54px;line-height:1.5;padding:9px 12px}
+.tutor-modal #askTutor .actions {margin-top:9px;gap:8px}
+.tutor-modal #tutorModel {font-size:.9rem}
+.tutor-modal > .why-tutor {margin-top:10px}
+@media(max-width:540px),(max-height:600px) {
+  dialog.tutor-modal[open] {width:calc(100% - 12px);max-width:none;max-height:calc(100dvh - 14px);padding:13px;border-radius:14px}
+  .tutor-modal .modal-title {margin-bottom:5px}
+  .tutor-modal .local-explain {font-size:.81rem;line-height:1.45;gap:4px 6px;margin-bottom:7px}
+  .tutor-modal .local-explain span {padding:3px 6px}
+  .tutor-modal #restartTutor {font-size:.81rem}
+  .tutor-modal .tutor-turn {padding-inline:3px}
+  .tutor-modal .tutor-a > p,.tutor-modal .tutor-quote p {font-size:.95rem}
+  .tutor-modal .tutor-quote {padding:8px 10px}
+  .tutor-modal #askTutor textarea {min-height:46px}
+  .tutor-modal .presets button {font-size:.87rem;padding:7px 10px;min-height:38px}
+}
+@media(max-height:510px) {
+  .tutor-modal #askTutor textarea {height:48px}
+  .tutor-modal #tutorThread {min-height:120px}
+  .tutor-modal > .why-tutor {margin-top:4px}
+}
+.brief-modal .brief-risk:not([hidden]){padding:12px 15px;border-left:3px solid #ffc27e;background:#362919;color:#ffddb0;margin:12px 0;line-height:1.65}

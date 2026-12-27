@@ -111,3 +111,12 @@
  .aim-lab .aim-inline .aim-choice{flex:1;white-space:nowrap}
  .aim-lab .aim-matrix>span{padding:3px}
 }
+.aim-lab .aim-sweep{margin-block:15px}
+.aim-lab .aim-used{background:#233324}
+.aim-lab .aim-sweep .aim-link{padding-block:7px;min-height:36px}
+.aim-lab .aim-sweep th,.aim-lab .aim-sweep td{padding:8px}
+@media(max-width:500px){.aim-lab .aim-sweep th,.aim-lab .aim-sweep td{padding-inline:6px;font-size:.77rem}.aim-lab .aim-sweep .aim-link{font-size:.78rem}}
+.aim-lab .aim-weight{border-top:1px solid #41474f;padding-top:12px;margin-bottom:12px}
+.aim-lab .aim-weight [role="group"]{display:flex;gap:7px;flex-wrap:wrap}
+.aim-lab .aim-weight p[role="status"]{font-size:.88rem;margin-bottom:7px}
+.aim-lab .aim-sweep td{white-space:nowrap}

@@ -45,20 +45,30 @@ function ticket(id){
 }
 function plcPage(){
  track('plc');
- frame(`${crumbs([['floor','实训中心'],[null,'PLC 控制实验']])}<div class="lab-head"><h1>传送带分拣工位</h1><span id="sortBadge">${state.plcPass?label('已通过'):''}</span></div><div id="sortMount"></div>
+ frame(`${crumbs([['floor','实训中心'],[null,'PLC 控制实验']])}<div class="lab-head"><h1>传送带分拣工位</h1><span id="sortBadge">${state.plcPass?(state.plc?.done?label('已通过'):'<span class="tag">历史已通过 · 当前待验收</span>'):''}</span></div><div id="sortMount"></div>
  <div class="lab-footer"><div><h3>下一项实训</h3><p>试着把同样的时序分析方法用到冷却泵故障排查中。</p></div><div class="actions">${link('case','冷却泵联调','flask','secondary sm')}${link('portfolio/industrial/route','整理作品','note','secondary sm')}</div></div>`,'lab-page');
- cleanup=window.sortingLab($('#sortMount'),state.plc||null,d=>{state.plc=d;if(d?.done){state.plcPass=d.summary;$('#sortBadge').innerHTML=label('已通过')}persist()});
+ cleanup=window.sortingLab($('#sortMount'),state.plc||null,d=>{state.plc=d;if(d?.done)state.plcPass=d.summary;$('#sortBadge').innerHTML=d?.done?label('已通过'):state.plcPass?'<span class="tag">历史已通过 · 当前待验收</span>':'';persist()});
 }
 function currentDirection(){
- const recent=state.last.split('/')[1];
- return state.focus || (ids.includes(recent)?recent:null) || suggestions(state.plan)[0] || 'industrial';
+ if(ids.includes(state.focus))return state.focus;
+ for(const loc of [state.last,...(state.history||[])]){
+   const [kind,id]=(loc||'').split('/');
+   if(ids.includes(id))return id;
+   const t=topicOf(id);
+   if(t&&ids.includes(t.track))return t.track;
+   if(kind==='capture')return 'embedded';
+   if(kind==='case'||kind==='plc')return 'industrial';
+ }
+ return suggestions(state.plan)[0] || 'industrial';
 }
 function itinerary(id){
  const data=stages(id);
  const a=data.map((v,i)=>({...v,loc:v.loc+(i===5?'/review':''),type:i<4?'课 '+(i+1):['实验','审查','开发'][i-4],
  time:i<4?courses[id][i].minutes+' 分钟':i===4?routes[id].time+' 分钟':i===5?'10 分钟':projects[id].hours+' 小时'}));
+ if(typeof labHistorical==='function'&&labHistorical(id))a[4].historical=true;
  a.splice(5,0,{title:ticketData[id].title,type:'排障',loc:'ticket/'+id,time:ticketData[id].minutes+' 分钟',done:!!state.finished[id]});
- a.push({title:'整理项目与复盘',type:'作品',time:'10 分钟',loc:'portfolio/'+id,done:!!state.portfolios[id]?.exported});
+ const scope=completionScope(id);
+ a.push({title:scope?'查看已导出作品':state.portfolios[id]?.exported?'核对并重新导出作品':'整理复盘并导出作品',type:'作品',time:'10 分钟',loc:'portfolio/'+id+'/'+(scope||'route'),done:!!scope});
  return a;
 }
 function planPage(id){
@@ -68,13 +78,13 @@ function planPage(id){
  <nav aria-label="选择任务方向" class="direction-pills">${ids.map(i=>`<a href="#plan/${i}" ${i===id?'aria-current="page"':''}>${routes[i].name}</a>`).join('')}</nav>
  <div class="plan-map"><section class="panel plan-intro" style="--tone:${r.color}">${hpicture(id)}<div><div class="kicker">${r.job}</div><h2>${projects[id].title}</h2><p>${workSkills[id][3]}</p>
  <div class="section-row"><strong>${Math.round(100*n/steps.length)}%</strong><small>${n} / ${steps.length} 项 · 含排障和作品</small></div>${progressBar(n,steps.length)}
- <div class="actions">${link(next?.loc||'portfolio/'+id,n?(next?'继续任务':'查看作品'):'从第一课开始','play')}<button class="link" id="focusPlan">${icon(enrolled?'check':'bookmark',16)}${enrolled?'取消主修':'设为主修'}</button></div></div></section>
- <div><div class="panel plan-steps">${steps.map(s=>`<a href="#${s.loc}" class="${s.done?'complete':next===s?'current':''}"><span>${s.done?icon('check',17):s.type}</span><b>${s.title}</b><small>${s.time}</small></a>`).join('')}</div><p class="plan-note">用时为练习建议。项目可用在线测试或四项本地自测验收，两种结果单独标注。</p></div></div>`,'plan-page');
+ <div class="actions">${link(next?.loc||steps.at(-1).loc,n?(next?'继续任务':'查看作品'):'从第一课开始','play')}<button class="link" id="focusPlan">${icon(enrolled?'check':'bookmark',16)}${enrolled?'取消主修':'设为主修'}</button></div><a class="link plan-warmup" href="#start/${id}">${icon('aim',17)}${window.FirstLab.qualified(id,state.warmups?.[id])?'查看入门挑战记录':'先体验 3 分钟入门挑战'}</a></div></section>
+ <div><div class="panel plan-steps">${steps.map(s=>`<a href="#${s.loc}" class="${s.historical?'history':s.done?'complete':next===s?'current':''}"><span>${s.historical?'曾通过':s.done?icon('check',17):s.type}</span><b>${s.title}${s.historical?'<em class="plan-history">当前配置待验收</em>':''}</b><small>${s.time}</small></a>`).join('')}</div><p class="plan-note">7 项核心任务加上排障和作品，共 9 项。${steps.some(s=>s.historical)?'任务进度保留过去的通过记录。实验参数已变化，请重新验证后再引用结果。':''}编程项目可用在线测试或四项本地自测验收，分别记录。入门挑战与进阶练习选做。</p></div></div>`,'plan-page');
  $('#focusPlan').onclick=()=>{state.focus=enrolled?'':id;persist();planPage(id);if(!memoryOnly)toast(enrolled?'已取消主修，进度保留':'已将'+r.name+'设为主修')};
 }
 function focusPlanCard(){
  const id=state.focus;if(!id)return '';
  const steps=itinerary(id),n=steps.filter(s=>s.done).length,s=steps.find(s=>!s.done);
- return `<div class="pinned-plan panel"><a href="#plan/${id}"><span>${icon(routes[id].icon,18)} 主修 · ${routes[id].name}</span><b>${n} / 9 项</b></a>${progressBar(n,9)}<a href="#${s?.loc||'portfolio/'+id}">${s?'下一项 · '+s.title:'已完成 · 查看作品'}</a></div>`;
+ return `<div class="pinned-plan panel"><a href="#plan/${id}"><span>${icon(routes[id].icon,18)} 主修 · ${routes[id].name}</span><b>${n} / 9 项</b></a>${progressBar(n,9)}<a href="#${s?.loc||steps.at(-1).loc}">${s?'下一项 · '+s.title:'已完成 · 查看作品'}</a></div>`;
 }
 

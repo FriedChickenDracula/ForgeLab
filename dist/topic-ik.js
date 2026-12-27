@@ -131,7 +131,7 @@
    <div class="ik-row"><b>目标坐标</b><span>整毫米 · ±220</span></div>
    <form data-form><label>X <input aria-label="目标 X 坐标" inputmode="text" maxlength="8" data-x></label><label>Y <input aria-label="目标 Y 坐标" inputmode="text" maxlength="8" data-y></label><button type="submit">求解</button></form>
    <div class="ik-presets"><button data-pair="120,90">装配点</button><button data-pair="210,0">完全伸直</button><button data-pair="220,0">超出臂长</button></div>
-   <div class="ik-read" data-read></div>
+   <div class="ik-read" data-read role="status"></div>
    <div class="ik-options" data-candidates></div>
    <div data-result></div>
    <div class="ik-row ik-actions"><button data-check>验证当前挑战</button><button data-csv>导出解集 CSV</button></div>
@@ -172,13 +172,22 @@
    const b=e.target.closest('button');if(!b)return;
    const d=b.dataset;
    if(d.pair){const [x,y]=d.pair.split(',').map(Number);update({x,y});return}
-   if(d.taskid!=null){get('details').open=false;update({task:+d.taskid});return}
+   if(d.taskid!=null){
+    get('details').open=false;update({task:+d.taskid});
+    get(`[data-taskid="${state.task}"]`).focus?.({preventScroll:true});return;
+   }
    if(d.index==null&&d.check==null&&d.csv==null)return;
    if(dirty&&!submit())return;
-   if(d.index!=null){update({branch:+d.index});return}
+   if(d.index!=null){
+    update({branch:+d.index});
+    (get(`[data-index="${state.branch}"]`)||get('[data-index]')||fieldX).focus?.({preventScroll:true});return;
+   }
    const {x,y,task,passed,branch}=state,z=solve(x,y);
    if(d.check!=null){
-    if(!state.done&&passed[task]){get('details').open=false;update({task:passed.findIndex(v=>!v)});return}
+    if(!state.done&&passed[task]){
+     get('details').open=false;update({task:passed.findIndex(v=>!v)});
+     get(`[data-taskid="${state.task}"]`).focus?.();return;
+    }
     const fail=check(task,state);if(fail){reply.textContent=fail;return}
     const next=passed.slice();next[task]={x,y,branch};update({passed:next});
     reply.textContent=state.done?state.summary:`${tasks[task][0]}通过。${['负支只需转动 9.74°。','两支解都越过肘角限制。','再多 1 mm 就低于阈值。'][task]}`;return;

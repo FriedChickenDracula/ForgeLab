@@ -3,12 +3,18 @@
 // Independent, small input domains. The editor's Python is always run by studio.js.
 const forgeBench=(()=>{
  const cap=10;
+ const contract=id=>window.projects[id].contract;
+ // 直角锚点必须与 Python 验收中的整数坐标一致，避免把舍入噪声带入误差边界。
+ function component(deg,axis){
+  if(deg%90===0)return [[1,0,-1,0],[0,1,0,-1]][axis][(deg/90%4+4)%4];
+  return (axis?Math.sin:Math.cos)(deg*(Math.PI/180));
+ }
  const txt=(name,max=96)=>({name,max});
  const num=(name,lo,hi,decimal=false)=>({name,lo,hi,decimal,max:16});
  const select=(name,options)=>({name,options});
  const specs={
   embedded:{
-   fn:'step',fields:[num('上一帧 (%)',0,100),num('请求值 (%)',-1000,1000)],
+   get fn(){return contract('embedded').fn},fields:[num('上一帧 (%)',0,100),num('请求值 (%)',-1000,1000)],
    presets:[['快速上调','10','90'],['越过上限','95','120'],['负值','3','-8'],['小幅下调','60','55']],
    help:'输入整数。目标在 0 至 100 内，每帧变化最多 20 个百分点。',
    expected:([last,request])=>Math.min(last+20,Math.max(last-20,Math.min(100,Math.max(0,request)))),
@@ -17,9 +23,9 @@ const forgeBench=(()=>{
    delta:(x,y)=>`相差 ${Math.abs(x-y)} 个百分点`
   },
   industrial:{
-   fn:'update',fields:[select('原状态',['正常','告警']),select('已连续命中',['0 次','1 次']),num('温度 (°C)',-100,500,true)],
+   get fn(){return contract('industrial').fn},fields:[select('原状态',['正常','告警']),select('已连续命中',['0 次','1 次']),num('温度 (°C)',-100,500,true)],
    presets:[['触发边界','0','1','80'],['恢复边界','1','1','75'],['丢样','1','1',''],['滞回区','0','1','78']],
-   help:'温度留空代表丢样。返回元组 (是否告警, 连续命中次数)。',
+   help:'温度留空代表丢样。两个返回值依次是告警状态和连续命中次数。',
    expected:([active,count,v])=>{
     const hits=v!==null&&(active?v<=75:v>=80)?count+1:0;
     return hits===2?[!active,0]:[active,hits];
@@ -29,16 +35,16 @@ const forgeBench=(()=>{
    delta:(x,y)=>[x[0]!==y[0]?'状态不符':'',x[1]!==y[1]?`计数相差 ${Math.abs(x[1]-y[1])}`:''].filter(Boolean).join('，')
   },
   robot:{
-   fn:'tip',fields:[num('肩角 a (°)',-360,360,true),num('相对肘角 b (°)',-360,360,true)],
+   get fn(){return contract('robot').fn},fields:[num('肩角 a (°)',-360,360,true),num('相对肘角 b (°)',-360,360,true)],
    presets:[['直角','90','-90'],['伸直','0','0'],['折回','15','180'],['斜向','-32.5','60']],
    help:'本项目两杆长 120 和 80 mm。坐标以 mm 计，距离误差需小于 0.000001 mm。',
-   expected:([a,b])=>['cos','sin'].map(f=>120*Math[f](a*Math.PI/180)+80*Math[f]((a+b)*Math.PI/180)),
+   expected:([a,b])=>[0,1].map(i=>120*component(a,i)+80*component(a+b,i)),
    valid:x=>Array.isArray(x)&&x.length===2&&x.every(Number.isFinite),
-   describe:([a,b])=>`第一杆角度 ${a}°，第二杆绝对角度 ${round(a+b)}°。`,
+   describe:([a,b])=>`第一杆角度 ${a}°，第二杆绝对角度 ${a+b}°。`,
    delta:(x,y)=>`末端偏差 ${Math.hypot(x[0]-y[0],x[1]-y[1]).toPrecision(4)} mm`
   },
   iot:{
-   fn:'match',fields:[txt('订阅过滤器'),txt('发布主题')],
+   get fn(){return contract('iot').fn},fields:[txt('订阅过滤器'),txt('发布主题')],
    presets:[['空层','plant/+/temp','plant//temp'],['父层','a/#','a'],['系统主题','#','$SYS/count'],['非法过滤器','a/#/c','a/b/c']],
    help:'限 96 个可打印 ASCII 字符。允许测试非法过滤器，发布主题不能含通配符。',
    expected:args=>mqttMatch(...args),
@@ -47,8 +53,8 @@ const forgeBench=(()=>{
    delta:(x,y)=>y?'漏收这条消息':'误收这条消息'
   }
  };
- const round=x=>Number(x.toFixed(8));
- const format=x=>x===null?'None':typeof x==='boolean'?(x?'True':'False'):typeof x==='string'?JSON.stringify(x):Array.isArray(x)?`(${x.map(format).join(', ')})`:String(round(x));
+ // 使用与 JSON 传给 Python 的数值相同的有效位。阈值附近不能先四舍五入。
+ const format=x=>x===null?'None':typeof x==='boolean'?(x?'True':'False'):typeof x==='string'?JSON.stringify(x):Array.isArray(x)?`(${x.map(format).join(', ')})`:String(x);
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  function normalize(s){return s.trim().replace(/[０-９＋－．]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/−/g,'-')}
  function parse(id,fields){
@@ -63,7 +69,7 @@ const forgeBench=(()=>{
     args.push(i===0?raw==='1':Number(raw));
    }else if(id==='iot'){
     if(/[^\x20-\x7e]/.test(raw))return {error:`${f.name}请使用可打印的 ASCII 字符`};
-    if(i===1&&(!raw.length||/[#+]/.test(raw)))return {error:'发布主题不能为空或包含通配符'};
+    if(i===1&&!mqttTopicValid(raw))return {error:'发布主题不能为空或包含通配符'};
     args.push(raw);
    }else{
     const s=normalize(raw);
@@ -78,7 +84,7 @@ const forgeBench=(()=>{
  function harness(id,rows){
   if(!Object.hasOwn(specs,id)||!rows.length||rows.length>cap)throw Error('无有效用例');
   const inputs=rows.map(row=>{const p=parse(id,row);if(p.error)throw Error(p.error);return p.args});
-  const fn=specs[id].fn;
+  const {fn,test,require:shape}=contract(id);
   return `
 def _forge_test():
     import json, math
@@ -87,13 +93,8 @@ def _forge_test():
     for args in cases:
         try:
             value = ${fn}(*args)
-            if not (${{
-             embedded:'type(value) is int and abs(value) < 2**53',
-             industrial:'type(value) is tuple and len(value)==2 and type(value[0]) is bool and type(value[1]) is int and abs(value[1]) < 2**53',
-             robot:'type(value) in (tuple, list) and len(value)==2 and all(type(x) in (int, float) and math.isfinite(x) for x in value)',
-             iot:'type(value) is bool'
-            }[id]}):
-                results.append({"error": "请检查返回类型或范围，实际为 " + repr(value)[:120]})
+            if not (${test}):
+                results.append({"error": "应返回${shape}，实际 " + repr(value)[:140]})
             else:
                 results.append({"actual": value})
         except Exception as e:
@@ -119,7 +120,7 @@ _forge_test()
   if(typeof value.error==='string'&&value.error)return {fields:fields.slice(),error:value.error.slice(0,200),pass:false};
   const x=value.actual,y=p.expected;
   if(!spec.valid(x))return null;
-  const pass=id==='robot'?Math.hypot(x[0]-y[0],x[1]-y[1])<1e-6:same(x,y);
+  const pass=id==='robot'?Math.hypot(x[0]-y[0],x[1]-y[1])<contract(id).tolerance:same(x,y);
   return {fields:fields.slice(),actual:x,pass};
  }
  function draft(id,raw){
@@ -169,7 +170,7 @@ function mountBench(root,id,launch,jump){
  const q=sel=>root.querySelector(sel);
  const field=(f,i)=>`<label>${f.name}${f.options?`<select data-input="${i}">${f.options.map((label,j)=>`<option value="${j}">${label}</option>`).join('')}</select>`:`<input data-input="${i}" maxlength="${f.max}" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="${id==='industrial'?'空白 = 丢样':id==='iot'?'':'如 0'}">`}</label>`;
  root.innerHTML=`<div class="fb-title"><b>函数自测</b><button type="button" id="fbJump" class="link" title="定位函数">${icon('code',16)}${s.fn}()</button></div>
- <p class="fb-desc">${s.help}</p>
+ <p class="fb-desc">${s.help}${s.fn}() 应返回${window.projects[id].contract.require}。</p>
  <div class="fb-presets">${s.presets.map(([label],i)=>`<button data-fill="${i}">${label}</button>`).join('')}</div>
  <form><div class="fb-fields ${id}">${s.fields.map(field).join('')}</div>
  <div class="fb-preview"></div><div class="fb-actions"><button type="submit" class="btn primary sm" id="fbRun">${icon('play',15)}运行当前</button><button type="button" class="btn secondary sm" id="fbAdd">加入用例集</button></div></form>

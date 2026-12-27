@@ -402,3 +402,15 @@ dialog .actions{margin-top:24px;gap:10px}
 @media(min-width:611px) and (max-width:760px){.hero .actions{gap:7px}.hero .btn{font-size:.84rem;min-height:42px;padding-inline:10px}.hero .btn .ico{display:none}.hero p br{display:none}.hero p{max-width:44vw}.arm{right:-7%;width:57%}.part1{left:78%}}
 @media(max-width:610px){.hero .btn{padding-inline:12px}.card-info p{text-wrap:balance}}
 @media(max-width:383px){.meta span{word-spacing:-1.5px}.meta{gap:1px}.hero .btn{padding-inline:9px}.card-info p{font-size:.81rem}}
+/* Catalog results and keyboard focus */
+.search-dialog .searchbox:focus-within{border-color:var(--accent);outline:2px solid #bcf7511a}
+.search-dialog .search-choices{gap:6px}
+.search-dialog #searchCount{color:var(--muted);font-size:.86rem;margin-top:18px}
+.search-dialog #matches{margin-top:8px;overscroll-behavior:contain;max-height:min(48dvh,510px)}
+#matches span{min-width:0;overflow-wrap:anywhere}
+#matches small{max-width:42%;white-space:normal;font-size:.83rem;text-align:right;line-height:1.45;color:#aeb7bf}
+#matches em{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:.82rem;color:#b1bac4;font-style:normal;margin-top:3px}
+.search-empty{padding:8px 0 16px;font-size:.93rem}
+.search-shortcuts{display:flex;gap:18px;margin-top:12px;justify-content:flex-end;color:#a9b1ba;font-size:.81rem}
+@media(max-width:760px),(pointer:coarse){.search-shortcuts{display:none}.search-dialog .presets button{padding:6px 9px;min-height:38px;font-size:.83rem}.search-dialog #matches a{padding:12px 8px;gap:9px;font-size:.94rem}.searchbox input{font-size:1rem}.search-dialog .searchbox{padding:11px}}
+@media(max-height:580px){.search-dialog #matches{max-height:32dvh}.search-shortcuts{display:none}.search-dialog{padding:15px}}
