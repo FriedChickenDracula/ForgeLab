@@ -83,3 +83,11 @@
 .folio-types{margin:16px 0 10px}.folio-edit>.presets+p{font-size:.9rem}.home .meta b{white-space:nowrap}
 @media(min-width:761px){.factory-cover .btn{display:inline-flex;padding-inline:22px}}
 
+.plan-warmup{display:inline-flex;align-items:center;margin-top:13px;min-height:32px}
+.folio-status{display:flex;flex-direction:column;gap:5px;padding:13px 15px;margin:15px 0;background:#121418;border-radius:9px}
+.folio-status div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px;font-size:.89rem;color:#b8c0cc}
+.folio-status b{font-weight:550;color:var(--fg)}
+.folio-edit .folio-require{font-size:.85rem}
+.folio-edit #exportNote{margin-top:8px;color:#dce6cb}
+.plan-steps .plan-history{display:block;color:#ffc18d;font-weight:400;font-size:.85rem;font-style:normal;line-height:1.5;margin-top:3px}
+.plan-steps a.history span{color:#ffc18d;background:#362e26;font-size:.78rem}

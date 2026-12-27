@@ -1,0 +1,47 @@
+/* Outside the route container so an unsaved edit stays visible after navigation. */
+.progress-notice {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:8px 18px;
+ padding:11px max(5%,(100% - 1240px)/2);
+ border-bottom:1px solid #455c67;
+ background:#192930;
+ color:#d6edf4;
+ font-size:.9rem;
+ line-height:1.6;
+}
+.progress-notice.blocked {
+ position:sticky;
+ top:0;
+ z-index:8;
+ background:#322616;
+ border-color:#796134;
+ color:#ffe2ac;
+}
+.progress-notice > span {flex:1 1 420px}
+.progress-notice .link {color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.progress-notice .link:hover {color:white}
+.progress-note.savednote {align-items:flex-start;padding-block:6px}
+.progress-note > .ico {flex:none;margin-top:.3em}
+.progress-note > span {min-width:0}
+.progress-note strong {display:block;font-weight:550}
+.progress-note > span > span {
+ display:-webkit-box;
+ -webkit-line-clamp:3;
+ -webkit-box-orient:vertical;
+ overflow:hidden;
+ color:var(--muted);
+ margin-top:3px;
+}
+.quiz .retry-quiz {margin-top:10px}
+.quiz .passmark {font-size:.9rem;color:#f7c774}
+.practice-page .advance {flex-wrap:wrap}
+.practice-page .advance .actions {margin-inline-start:auto}
+.practice-page .recap .link {font-size:.88rem;text-decoration:underline;text-underline-offset:.22em}
+.practice-page .page-title {flex-wrap:wrap}
+@media(max-width:520px){
+ .progress-notice {gap:5px 16px;padding-block:10px;font-size:.84rem}
+ .progress-notice .link {min-height:32px}
+}
+@media print{.progress-notice{display:none}}

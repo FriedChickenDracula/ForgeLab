@@ -11,7 +11,11 @@ for(const file of files){
  assert.ok(html.includes('src="'+file+'"'));
  if(file!=='app.js')script.runInContext(ctx);
 }
-for (const m of html.matchAll(/(?:href|src)="([^"#][^"]*)"/g))assert.ok(fs.existsSync('dist/'+m[1]));
+for (const m of html.matchAll(/(href|src)="([^"#][^"]*)"/g)){
+ if(m[1]==='href'&&m[2]==='https://github.com/FriedChickenDracula/ForgeLab'){
+   assert.ok(html.includes('href="'+m[2]+'" target="_blank" rel="noopener noreferrer"'));
+ }else assert.ok(fs.existsSync('dist/'+m[2]),m[2]);
+}
 const {courses,projects}=ctx.window;
 const reviews=vm.runInContext('reviews',ctx);
 assert.equal(Object.keys(courses).length,4);

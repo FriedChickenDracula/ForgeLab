@@ -61,7 +61,7 @@
         ['在离线主题中按层匹配过滤器，保留空层，非法过滤器返回 False。',
           'match(pattern: str, topic: str) → bool','主题按 / 分层，布尔结果无量纲','+ 只匹配 1 层，# 只可独占末层并可匹配 0 层。首层通配符不匹配以 $ 开头的主题。'],
         ['同一业务的多条规则同时命中同一行时只保留 1 个记录编号，独立消息按原顺序保留。',
-          'route(rules: dict, messages: list) → dict','输入行由编号、主题、载荷组成，输出按业务统计条数','同一行对每项业务最多投递 1 次，空规则列表得到 0 条记录。']
+          'route(rules: dict, messages: list) → dict','输入行由编号、主题、载荷组成，输出按业务列出命中的记录编号，保留输入顺序','同一行对每项业务最多投递 1 次，空规则列表得到 0 条记录。']
       ],
       cases:[
         [0,'match("plant/+/temp", "plant/A/temp")','返回 True，A 恰好占 1 层。'],
@@ -78,17 +78,67 @@
   const str=(s,max=320)=>typeof s==='string'?s.replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b-\x1f]/g,'').slice(0,max):'';
   const has=v=>v.trim().length>0;
   const rev=v=>Number.isInteger(v)&&v>0&&v<10000?v:1;
+  // A local change detector. Keep project source and output out of the document.
+  const stamp=s=>{
+    let h=2166136261;
+    for(let i=0;i<s.length;i++) h=Math.imul(h^s.charCodeAt(i),16777619);
+    return s.length+'-'+(h>>>0);
+  };
+  const stampOf=value=>typeof value==='string'&&/^\d{1,7}-\d{1,10}$/.test(value)?value:'';
+  const sourceOf=ide=>typeof ide?.code==='string'?stamp(ide.code):'';
+  const runOf=ide=>ide?.run&&ide.run.code===ide.code?
+    stamp(JSON.stringify([ide.run.output,ide.run.error])):'';
+  const reasons={req:'关联需求已修改',input:'输入已修改',expected:'预期已修改',actual:'实测已修改',
+    env:'复现条件已修改',code:'在线代码已修改',run:'在线验收结果已更新'};
+  const previous=raw=>isObject(raw)&&typeof raw.why==='string'&&Object.hasOwn(reasons,raw.why)?{
+    why:raw.why,input:str(raw.input),expected:str(raw.expected),actual:str(raw.actual),
+    result:['pass','fail'].includes(raw.result)?raw.result:'pending'
+  }:null;
   function fields(raw) {
     const reqs=[0,1].map(i=>Object.fromEntries(reqFields.map(k=>[k,str(raw.reqs?.[i]?.[k])])));
     const cases=kinds.map((_,i)=>{
       const row=raw.cases?.[i]||{};
       return {req:[0,1].includes(row.req)?row.req:[0,1,0][i],
         input:str(row.input),expected:str(row.expected),actual:str(row.actual),
-        result:['pass','fail'].includes(row.result)?row.result:'pending'};
+        result:['pass','fail'].includes(row.result)?row.result:'pending',prior:previous(row.prior)};
     });
     return {rev:rev(raw.rev),reqs,cases,env:str(raw.env),change:str(raw.change),
+      source:stampOf(raw.source),run:stampOf(raw.run),priorEvidence:str(raw.priorEvidence,3000),
       evidence:str(raw.evidence,3000),ai:['none','used'].includes(raw.ai)?raw.ai:'',
       aiNote:str(raw.aiNote,800),review:str(raw.review,800),action:str(raw.action,800),verified:raw.verified===true};
+  }
+  function beginEdit(d,key) {
+    if(d.history[0]?.rev===d.rev){
+      d.rev++;
+      if(key!=='change')d.change='';
+    }
+    if(key!=='verified')d.verified=false;
+  }
+  function invalidate(row,why) {
+    const retest=!['expected','actual'].includes(why);
+    if(row.result!=='pending'||(retest&&has(row.actual)))row.prior=previous({...row,why});
+    row.result='pending';
+    if(retest)row.actual='';
+  }
+  function affect(d,key) {
+    const [section,n,field]=key.split('.');
+    if(section==='env')d.cases.forEach(row=>invalidate(row,'env'));
+    if(section==='reqs')d.cases.filter(row=>row.req===+n).forEach(row=>invalidate(row,'req'));
+    if(section==='cases'&&['req','input','expected','actual'].includes(field))invalidate(d.cases[n],field);
+  }
+  // Called after an IDE edit, a run or an import. An external document has no source link.
+  function sync(raw,ide){
+    if(!raw?.source)return raw;
+    const codeChanged=raw.source!==sourceOf(ide);
+    if(!codeChanged&&(!raw.run||raw.run===runOf(ide)))return raw;
+    if(codeChanged&&!raw.done&&!raw.verified&&!raw.run&&!raw.evidence&&raw.cases?.every(t=>!t.actual&&t.result==='pending'))
+      return {...raw,source:sourceOf(ide)};
+    const d=clean(raw);
+    beginEdit(d,'source');
+    d.cases.forEach(row=>invalidate(row,codeChanged?'code':'run'));
+    if(has(d.evidence)){d.priorEvidence=d.evidence;d.evidence=''}
+    d.source=sourceOf(ide);d.run='';
+    return clean(d);
   }
   function inspect(d) {
     const issues=[];
@@ -105,7 +155,10 @@
     if(!has(d.env)) add(1,'env','记录复现环境与执行步骤');
     d.cases.forEach((t,i)=>{
       const missing=['input','expected','actual'].find(k=>!has(t[k]));
-      if(missing||t.result==='pending') add(1,`cases.${i}.${missing||'result'}`,`${tid(i)} · 补齐输入、预期、实测和判定`);
+      if(missing||t.result==='pending'){
+        const need={input:'填写复现输入',expected:'写明预期与允许误差',actual:t.prior?'重新执行并填写实测':'运行并填写实测',result:'对照预期给出判定'};
+        add(1,`cases.${i}.${missing||'result'}`,`${tid(i)} · ${need[missing||'result']}`);
+      }
       else if(d.cases.slice(0,i).some(other=>other.input.trim()===t.input.trim()&&other.req===t.req))
         add(1,`cases.${i}.input`,`${tid(i)} · 同一需求需要不同的测试输入`);
     });
@@ -128,6 +181,7 @@
       if(!inspect(item).length)d.history.push(item);
     }
     d.done=inspect(d).length===0;
+    if(!d.done)d.verified=false;
     const failed=d.cases.filter(t=>t.result==='fail').length;
     d.summary=d.done?`文档 v${d.rev} · 2 条需求 · 3 条用例 · ${3-failed} 项符合`+(failed?`，${failed} 项有差异`:''):'';
     return d;
@@ -143,6 +197,7 @@
       `来源　${md(context.title)} / ${md(examples[context.id].file)}`,
       '',`本版改动　${md(d.change)}`,'',`文档状态　${issues.length?'草稿':'已由填写人复核'}`,
       '',`测试判定　${Object.entries(verdicts).map(([k,v])=>v+' '+d.cases.filter(t=>t.result===k).length+' 项').join('，')}`,
+      '',d.source?'关联在线项目草稿，代码修改后需重测。':'独立记录，请按复现条件核对脚本版本。',
       '','## 需求与接口',''];
     d.reqs.forEach((r,i)=>out.push(`### ${rid(i)} · ${iid(i)}`,'',md(r.need),'',
       '- 接口　'+md(r.signature),'- 单位　'+md(r.units),'- 边界　'+md(r.boundary),''));
@@ -167,8 +222,16 @@
   }
   function mount(root,prev,save,context) {
     const sample=examples[context.id], esc=escapeText;
+    // Construct calls only from course-owned examples, never from editable text.
+    const sampleScript=sample.cases.map(([,input],i)=>`print("${tid(i)}", repr(${input}))`).join('\n');
+    const exampleInputs=()=>d.cases.every((t,i)=>t.input.trim()===sample.cases[i][1]);
     const evidence=(context.evidence||[]).filter(s=>typeof s==='string'&&has(s));
-    let d=clean(prev)||clean({});
+    const src=sourceOf(context.ide);
+    let d=clean(prev)||clean({source:src});
+    if(context.ide!==undefined){
+      const synced=sync(d,context.ide);
+      if(synced!==d){d=synced;save(clean(d))}
+    }
     const $=q=>root.querySelector(q);
     const button=(act,label,cl='',extra='')=>`<button type="button" class="ad-btn ${cl}" data-doc="${act}" ${extra}>${label}</button>`;
     const value=path=>path.split('.').reduce((o,k)=>o[k],d);
@@ -183,11 +246,24 @@
       ${field(`reqs.${i}.need`,'触发条件与可观察结果',sample.reqs[i][0])}
       <div class="ad-pair">${field(`reqs.${i}.signature`,'接口 · 输入与返回类型',sample.reqs[i][1])}${field(`reqs.${i}.units`,'单位与含义',sample.reqs[i][2])}</div>
       ${field(`reqs.${i}.boundary`,'边界与异常处理',sample.reqs[i][3])}</div>`).join('');
+    function changeNotice(t){
+      if(!t.prior)return '';
+      const old=t.prior,repeat=['input','req','env','code','run'].includes(old.why);
+      return `<details class="ad-previous"><summary>${reasons[old.why]} · ${repeat&&!has(t.actual)?'请重新运行':'请重新判定'}</summary>
+      <p>上次输入　${esc(old.input||'未填写')}</p><p>上次预期　${esc(old.expected||'未填写')}</p>
+      <p>上次实测　${esc(old.actual||'未填写')} · ${verdicts[old.result]}</p></details>`;
+    }
     function cases(){
       return `<div class="ad-card"><h3>复现条件 <a href="#studio/${context.id}">去在线编程 ↗</a></h3>
-      <p>在项目代码末尾逐条用 print(函数调用) 查看返回值。先写预期，再运行记录实测。填入的代码仅作为文本保存。</p>
+      <p>先写预期，把三条调用一起放到项目代码末尾运行。按编号填入实测，再选判定。修改输入、需求或环境需重测，修改预期只需重新判定。</p>
+      <details class="ad-script" data-script-card ${exampleInputs()?'':'hidden'}><summary>一次运行三条样例</summary>
+      <p>先读一遍调用，复制到在线编程的代码末尾，点击「运行测试」。在输出里找到 T01 至 T03。工栈不会代填或判定实测结果。</p>
+      <textarea data-script readonly aria-label="三条样例的 Python 调用" rows="4" spellcheck="false"></textarea>
+      ${button('copy-script','复制 Python 调用')}</details>
+      ${src?`<label class="ad-confirm"><input type="checkbox" data-field="source" ${d.source?'checked':''}>关联当前在线代码。修改代码后，三条用例将自动转为待重测，保留上次实测供核对。</label>`:''}
       ${field('env','运行环境与步骤',`例如，在线 Python 环境，在 ${sample.file} 末尾逐条打印以下调用结果。`)}</div>`+
       d.cases.map((t,i)=>`<div class="ad-card"><h3><b>${tid(i)}</b> ${kinds[i]}用例</h3>
+      <div data-previous="${i}" ${t.prior?'':'hidden'}>${changeNotice(t)}</div>
       <div class="ad-pair">${select(`cases.${i}.req`,'对应需求',d.reqs.map((r,j)=>rid(j)+' · '+iid(j)))}
       ${select(`cases.${i}.result`,'人工判定',verdicts)}</div>
       ${field(`cases.${i}.input`,'输入或操作',sample.cases[i][1])}
@@ -196,8 +272,9 @@
     }
     function review(){
       return `<div class="ad-card"><h3>证据与差异</h3>
+      ${d.priorEvidence?`<details class="ad-previous"><summary>上次原始记录 · 仅供对照，不计入本版</summary><pre>${esc(d.priorEvidence)}</pre></details>`:''}
       ${field('evidence','原始记录 · 选填','可贴入项目日志，导出时一并包含。请先移除账号、密钥和个人信息。',3000,4)}
-      ${evidence.length?`<details><summary>从本站追加已有记录 · ${evidence.length}</summary>${evidence.map((e,i)=>`<div class="ad-proof"><pre>${esc(e)}</pre>${button('proof','追加此条','',`data-pos="${i}"`)}</div>`).join('')}</details>`:''}
+      ${evidence.length?`<details><summary>从本站追加已有记录 · ${evidence.length}</summary>${evidence.map((e,i)=>`<div class="ad-proof"><pre>${esc(e)}</pre>${button('proof',context.onlineEvidence?.includes(e)?'追加并关联代码':'追加此条','',`data-pos="${i}"`)}</div>`).join('')}</details>`:''}
       ${field('action','差异与复测计划 · 存在不符合项时必填','指出用例编号、差异、修复建议和重新验证的方法。',800,3)}</div>
       <div class="ad-card"><h3>人工复核</h3>
       ${select('ai','AI 使用声明',{'':'请选择',none:'未使用 AI',used:'使用过 AI'})}
@@ -205,7 +282,19 @@
       ${field('review','独立验证过程与结论','写明复核了哪条用例、如何手算或比对、结论和剩余限制。',800,3)}
       ${field('change','本版改动','例如，首版补全输入边界和三组复现结果。')}
       <label class="ad-confirm"><input type="checkbox" data-field="verified" ${d.verified?'checked':''}>我已核对每个实测值、判定和 AI 使用记录。</label>
-      <p>确认后更改内容将需要重新复核。记录差异及复测计划后，可保留不符合的判定。</p></div>`;
+      <p>先补齐规则检查中列出的项目，再勾选复核。记录差异及复测计划后，可保留不符合的判定。</p></div>`;
+    }
+    function revision(){
+      const old=d.history[0];
+      if(!old||old.rev===d.rev)return '';
+      const changed=[];
+      d.reqs.forEach((r,i)=>{if(reqFields.some(k=>r[k]!==old.reqs[i][k]))changed.push(rid(i))});
+      d.cases.forEach((t,i)=>{if(['req','input','expected','actual','result'].some(k=>t[k]!==old.cases[i][k]))changed.push(tid(i))});
+      if(old.env!==d.env)changed.push('复现条件');
+      if(old.source!==d.source)changed.push('关联代码');
+      if(old.evidence!==d.evidence)changed.push('原始记录');
+      if(['review','ai','aiNote','action'].some(k=>old[k]!==d[k]))changed.push('复核说明');
+      return changed.length?`<p>与 v${old.rev} 相比，已修改 ${changed.join('、')}。</p>`:'';
     }
     function sidebar(){
       const issues=inspect(d);
@@ -224,6 +313,7 @@
       <p>${issues.length>4?'优先显示前 4 项。':''}仅检查结构与部分边界写法，结果由你判定。</p>
       <a href="#project/${context.id}">核对项目要求 ↗</a></div>
       <div class="ad-card"><h3>文档版本 <small>v${d.rev}</small></h3>
+      ${revision()}
       <p>复核后可以保存版本。保留最近 3 版，再次编辑会开启新版。</p>
       ${button('archive',locked?'本版已保存':'保存版本','',locked||issues.length?'disabled':'')}
       ${d.history.map((h,i)=>button('past',`v${h.rev} · ${esc(h.change.slice(0,32))} ↓`,'ad-past',`data-pos="${i}"`)).join('')}</div>`;
@@ -235,7 +325,33 @@
       $('[data-aside]').innerHTML=sidebar();
       $('[data-version]').textContent=`v${d.rev} · ${d.done?'已复核':'草稿'}`;
       const confirm=$('[data-field="verified"]');
-      if(confirm)confirm.checked=d.verified;
+      if(confirm){
+        confirm.checked=d.verified;
+        confirm.disabled=!d.verified&&inspect(d).some(it=>it.key!=='verified');
+      }
+      const banner=$('[data-retest]');
+      const affected=d.cases.flatMap((t,i)=>t.prior?[tid(i)]:[]);
+      banner.hidden=!affected.length;
+      banner.textContent=affected.length?affected.join('、')+' 需重新核对。请打开「验证用例」查看变更原因与上次实测。':'';
+      if(d.page===1){
+        $('[data-script-card]').hidden=!exampleInputs();
+        const script=$('[data-script]');
+        if(script.value!==sampleScript)script.value=sampleScript;
+      }
+      if(d.page===1)d.cases.forEach((t,i)=>{
+        const prior=$(`[data-previous="${i}"]`);
+        prior.hidden=!t.prior;
+        const text=changeNotice(t);if(prior.innerHTML!==text)prior.innerHTML=text;
+        const actual=$(`[data-field="cases.${i}.actual"]`);
+        if(actual.value!==t.actual)actual.value=t.actual;
+        const result=$(`[data-field="cases.${i}.result"]`);
+        if(result.value!==t.result){
+          const selected=result.querySelector?.(`option[value="${t.result}"]`);
+          if(selected)selected.selected=true;
+          else result.value=t.result;
+        }
+        result.disabled=![t.input,t.expected,t.actual].every(has);
+      });
     }
     function render(){
       root.innerHTML=`<div class="aid"><div class="ad-lead">
@@ -249,6 +365,7 @@
       <p><b>3　先做预测</b>　用 <code>${esc(sample.cases[1][1])}</code> 验证。预期${esc(sample.cases[1][2])}</p>
       <p><b>4　独立核对</b>　在<a href="#studio/${context.id}">在线编程</a>运行以上调用，记录实际返回值。若结果有差异，请保留原始输出，先检查实现和预期哪个需要修正。</p></details>
       <div class="ad-nav">${pages.map((title,i)=>button('page',`<b>0${i+1}</b>${title}`,'',`aria-pressed="${i===d.page}" data-page="${i}"`)).join('')}</div>
+      <p class="ad-retest" data-retest role="status" hidden></p>
       <div class="ad-layout"><div class="ad-main">
       ${[reqs,cases,review][d.page]()}
       <div class="ad-tools">${d.page?button('page','上一步','',`data-page="${d.page-1}"`):''}
@@ -264,21 +381,21 @@
       if(full)render();else update();
     }
     function edit(key) {
-      if(d.history[0]?.rev===d.rev){
-        d.rev++;
-        if(key!=='change')d.change='';
-        const change=$('[data-field="change"]');
-        if(change&&key!=='change')change.value='';
-      }
-      if(key!=='verified')d.verified=false;
+      beginEdit(d,key);
+      const change=$('[data-field="change"]');
+      if(change&&key!=='change'&&change.value!==d.change)change.value=d.change;
     }
     function onInput(event) {
       const el=event.target, key=el.dataset.field;
       if(!key)return;
-      edit(key);
-      const path=key.split('.'), field=path.pop();
-      const row=path.reduce((o,k)=>o[k],d);
-      row[field]=field==='verified'?el.checked:field==='req'?Number(el.value):el.value;
+      const path=key.split('.'),field=path.pop(),row=path.reduce((o,k)=>o[k],d);
+      const next=field==='source'?(el.checked?src:''):field==='verified'?el.checked:field==='req'?Number(el.value):el.value;
+      if(next===row[field])return;
+      edit(key);affect(d,key);
+      row[field]=next;
+      if(field==='source'&&!next)d.run='';
+      if(field==='evidence'&&!context.onlineEvidence?.some(s=>next.includes(s)))d.run='';
+      if(field==='result'&&next!=='pending'&&has(row.actual))row.prior=null;
       if(key==='ai')$('[data-ai-note]').hidden=d.ai!=='used';
       commit();
     }
@@ -307,11 +424,23 @@
         edit('sample');changes.forEach(f=>f());commit(true);
         toast('已补齐空白字段和空白用例，请自行实测并核对');
       }
+      if(doc==='copy-script'&&exampleInputs()){
+        const area=$('[data-script]');
+        const copy=async()=>{
+          try{await navigator.clipboard.writeText(sampleScript);toast('三条调用已复制')}
+          catch{area.focus();area.select();toast('已选中，请用复制快捷键或长按复制')}
+        };
+        copy();
+      }
       if(doc==='proof'){
         const s=evidence[pos], next=[d.evidence,s].filter(Boolean).join('\n');
         if(d.evidence.includes(s))return toast('这条记录已追加');
         if(next.length>3000)return toast('超过 3000 字，请手动摘录相关部分');
-        edit('evidence');d.evidence=next;commit(true);toast('证据已追加，请核对它与本次测试的关系');
+        edit('evidence');d.evidence=next;
+        if(src&&context.onlineEvidence?.includes(s)){
+          d.source=src;d.run=runOf(context.ide);
+        }
+        commit(true);toast('证据已追加，请核对它与本次测试的关系');
       }
       if(doc==='ask')context.ask(prompt(d,context));
       if(doc==='archive'&&d.done&&d.history[0]?.rev!==d.rev){
@@ -327,6 +456,6 @@
     root.addEventListener('click',onClick);
     return ()=>{root.removeEventListener('input',onInput);root.removeEventListener('click',onClick)};
   }
-  window.AIDocs={title:'工程文档工作台',brief:'从两条项目需求出发，定义接口、设计三组用例，带着实测证据交付可追溯的 Markdown 文档。',sources,clean,mount};
+  window.AIDocs={title:'工程文档工作台',brief:'从两条项目需求出发，定义接口、设计三组用例，带着实测证据交付可追溯的 Markdown 文档。',sources,clean,sync,markdown,mount};
 
 })();

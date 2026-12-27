@@ -58,6 +58,12 @@ window.AIModel=(()=>{
   }
   return out;
  }
+ const resolution=Object.fromEntries(features.map(f=>[f.id,Math.round(1/f.step)]));
+ // Convert only values on the displayed measurement grid. Do not round arbitrary probe inputs.
+ function ticks(x,scale){
+   const raw=x*scale,n=Math.round(raw);
+   return Math.abs(raw-n)<=Number.EPSILON*Math.max(1,Math.abs(raw))*2?n:raw;
+ }
  const data=generate(), dev=data.filter(d=>d.fold!==4), hold=data.filter(d=>d.fold===4);
  // 标准化仅拟合当前训练折。常量列的尺度回退到 1。
  function fit(train,c){
@@ -66,14 +72,15 @@ window.AIModel=(()=>{
    const sd=Math.sqrt(train.reduce((s,r)=>s+(r[id]-mean)**2,0)/train.length)||1;
    return {id,mean,sd};
   });
-  // 先求差再除以标准差，等价于两标准分相减，减少对称邻居的舍入误差。
-  const transform=r=>stats.map(({id})=>r[id]);
+  // 用仪表最小单位作差，保证 2.92 左右的 2.91 和 2.93 在浮点运算中仍然等距。
+  const scales=stats.map(({id})=>resolution[id]||1);
+  const transform=r=>stats.map(({id},j)=>ticks(r[id],scales[j]));
   const vectors=train.map(transform);
   function predict(row){
    const x=transform(row), neighbors=[];
    for(let i=0;i<train.length;i++){
     let d=0;
-    for(let j=0;j<x.length;j++) d+=((x[j]-vectors[i][j])/stats[j].sd)**2;
+    for(let j=0;j<x.length;j++) d+=((x[j]-vectors[i][j])/scales[j]/stats[j].sd)**2;
     if(neighbors.length===c.k && neighbors[c.k-1].d2<=d)continue;
     let p=neighbors.length;
     while(p>0 && neighbors[p-1].d2>d)p--;
@@ -116,6 +123,33 @@ window.AIModel=(()=>{
   }
   return cache.get(key);
  }
+ const cuts=Array.from({length:17},(_,i)=>10+5*i);
+ // Re-score only the validation votes. This preview never reads labels from the holdout.
+ function sweep(m,k){
+  const buckets=[];
+  for(const cut of cuts){
+   const needed=Math.ceil(k*cut/100);
+   if(buckets.at(-1)?.needed===needed){buckets.at(-1).end=cut;continue}
+   let fp=0,fn=0;
+   for(const {row,votes} of m.rows){
+    if(votes>=needed){if(!row.y)fp++}else if(row.y)fn++;
+   }
+   buckets.push({cut,end:cut,needed,fp,fn});
+  }
+  return buckets;
+ }
+ // Compare validation outcomes only. Costs never override the two acceptance limits.
+ function compareCosts(rows,weight){
+   if(![1,4,10].includes(weight))throw new RangeError('unknown miss cost');
+   const costs=rows.map(r=>r.fp+r.fn*weight);
+   const min=Math.min(...costs);
+   return rows.map((r,i)=>({...r,loss:costs[i],best:costs[i]===min}));
+ }
+ function correction(r,k){
+   const fixes=cuts.filter(cut=>Number(100*r.votes>=cut*k)===r.row.y);
+   if(!fixes.length)return {direction:'model',cut:null};
+   return r.row.y?{direction:'down',cut:fixes.at(-1)}:{direction:'up',cut:fixes[0]};
+ }
  const meets=m=>m.fn<=8 && m.fp<=14;
  const same=(a,b)=>a && b && a.k===b.k && a.cut===b.cut && a.ids.join()===b.ids.join();
  function config(c){
@@ -134,8 +168,8 @@ window.AIModel=(()=>{
   const active=trained && same(setup,trained);
   const checked=active && typeof raw.errorId==='string'?result(trained).rows.find(r=>r.row.id===raw.errorId && r.row.y!==r.alarm):null;
   const errorId=checked?.row.id||'';
-  const direction=checked && ['down','up'].includes(raw.direction)?raw.direction:'';
-  const passed=!!(checked && meets(result(trained)) && direction===(checked.row.y?'down':'up'));
+  const direction=checked && ['down','up','model'].includes(raw.direction)?raw.direction:'';
+  const passed=!!(checked && meets(result(trained)) && direction===correction(checked,trained.k).direction);
   const valid=validInput(raw.input);
   const input=valid?Object.fromEntries(ids.map(id=>[id,raw.input[id]])):{...samples[2]};
   const ran=passed && valid && raw.ran===true;
@@ -152,6 +186,131 @@ window.AIModel=(()=>{
    trained,setup,prior:trained?config(raw.prior):null,errorId,direction,input,ran,decision,
    passed,ready,sealed:done,done,summary};
  }
+ // Include only synthetic rows from the lesson. Holdout batches stay hidden before the final test.
+ function reproduce(settings,sealed=false){
+  const c=config(settings);
+  if(!c)throw new Error('缺少有效模型参数');
+  const counts=m=>[m.tp,m.fn,m.fp,m.tn];
+  const rows=(sealed?data:dev).map(r=>[r.id,r.batch,r.fold,r.y,...ids.map(id=>r[id])]);
+  return `# -*- coding: utf-8 -*-
+"""工栈 ForgeLab | kNN 电机故障诊断 | ${sealed?'按批验证与盲测复核':'按批验证'}
+
+直接使用 Python 3.10+ 运行本文件，无需下载数据或安装依赖。
+全部是教学合成样本，生成种子为 ${seed}。
+第 1 步，核对输出的四项计数。顺序为 TP、FN、FP、TN。
+第 2 步，保留原始文件，复制一份，尝试改变特征或者 k。
+第 3 步，用开发集的邻居票数解释一项漏检或误报。
+${sealed?'最后 12 批已经看过结果，请勿再用来挑参数。':'此文件只有前 48 批开发数据，不含留出的 12 批。'}
+"""
+
+from math import ceil, sqrt
+from typing import NamedTuple
+
+
+class Sample(NamedTuple):
+    name: str
+    batch: str
+    fold: int
+    y: int  # 检修标签，1 表示故障
+    vib: float
+    rise: float
+    amps: float
+    rpm: float
+    air: float
+
+
+# 仅使用传感器列。批号、验证折、真实标签不参与距离计算。
+RESOLUTION = ${JSON.stringify(resolution)}
+COLUMNS = ${JSON.stringify(c.ids)}
+K = ${c.k}
+THRESHOLD = ${c.cut}
+
+
+def train(pool, columns, k):
+    """只在当前训练折求总体标准差，常量列用尺度 1 处理。"""
+    n = len(pool)
+    if not 1 <= k <= n or not columns or any(f not in RESOLUTION for f in columns):
+        raise ValueError("检查特征名和 k")
+    scales = []
+    for f in columns:
+        values = [getattr(r, f) for r in pool]
+        mean = sum(values) / n
+        sd = sqrt(sum((x - mean) ** 2 for x in values) / n) or 1
+        scales.append(sd)
+
+    def ticks(r):
+        return [round(getattr(r, f) * RESOLUTION[f]) for f in columns]
+
+    vectors = [ticks(r) for r in pool]
+
+    def predict(row, cut):
+        here = ticks(row)
+
+        def distance_squared(i):
+            # 先按仪表最小刻度作差，均值在两个 z 分数相减时抵消。
+            total = 0.0
+            for j, f in enumerate(columns):
+                delta = (here[j] - vectors[i][j]) / RESOLUTION[f]
+                total += (delta / scales[j]) ** 2
+            return total
+
+        # 稳定排序在距离相同时保留训练表原顺序。
+        order = sorted(range(n), key=distance_squared)[:k]
+        votes = sum(pool[i].y for i in order)
+        alarm = int(100 * votes >= cut * k)
+        return alarm, votes, [pool[i].name for i in order]
+
+    return predict
+
+
+def evaluate(pool, targets):
+    if {r.batch for r in pool} & {r.batch for r in targets}:
+        raise ValueError("同一批次同时出现在训练和评估数据中")
+    predict = train(pool, COLUMNS, K)
+    return [(r, *predict(r, THRESHOLD)) for r in targets]
+
+
+def describe(name, results, expected):
+    counts = [0, 0, 0, 0]
+    for row, alarm, _, _ in results:
+        counts[2 * (1 - row.y) + (1 - alarm)] += 1
+    print(name, "TP、FN、FP、TN", counts)
+    print("与原始实验一致" if counts == expected else f"原始记录为 {expected}，检查修改项")
+    tp, fn, fp, tn = counts
+    print(f"召回率 {tp / (tp + fn):.1%}  准确率 {(tp + tn) / len(results):.1%}")
+    print("精确率", f"{tp / (tp + fp):.1%}" if tp + fp else "无报警")
+    for row, alarm, votes, neighbors in results:
+        if row.y != alarm:
+            print("首个错例", row.name, "故障票", votes, "真实标签", row.y, "邻居", neighbors)
+            break
+
+
+def main():
+    dev = [r for r in SAMPLES if r.fold < 4]
+    print("特征", COLUMNS, "k", K, "阈值", THRESHOLD, "最低故障票", ceil(K * THRESHOLD / 100))
+    results = []
+    for fold in range(4):
+        train_rows = [r for r in dev if r.fold != fold]
+        validation = [r for r in dev if r.fold == fold]
+        results.extend(evaluate(train_rows, validation))
+    describe("按批四折", results, ${JSON.stringify(counts(result(c)))})
+${sealed?`    test = [r for r in SAMPLES if r.fold == 4]
+    if (COLUMNS, K, THRESHOLD) == (${JSON.stringify(c.ids)}, ${c.k}, ${c.cut}):
+        describe("盲测复核", evaluate(dev, test), ${JSON.stringify(counts(result(c,'blind')))})
+    else:
+        print("参数已修改，仅汇报开发集结果。")
+`:''}
+
+# 样本、批次、验证折、标签、振动、温升、电流、转速、环境温度。
+SAMPLES = [
+${rows.map(r=>'    Sample('+JSON.stringify(r).slice(1,-1)+'),').join('\n')}
+]
+
+
+if __name__ == "__main__":
+    main()
+`;
+ }
  const label=y=>y?'故障':'正常';
  const action=y=>y?'报警':'不报警';
  const format=v=>v.toFixed(3);
@@ -166,6 +325,7 @@ window.AIModel=(()=>{
 
  function mount(root,draft,save){
 
+  let weight=null;
   let d=clean(draft)||clean({}), filter='', note='', hint='';
   const q=s=>root.querySelector(s);
   const btn=(key,title,active=false,extra='')=>`<button type="button" data-aim="${key}" class="aim-choice" aria-pressed="${active}" ${extra}>${title}</button>`;
@@ -195,7 +355,7 @@ window.AIModel=(()=>{
     const train=s[key]!==r.row[key], nearby=r.neighbors.some(n=>n.row.id===s.id);
     return `<i title="${s.id} · ${train?'训练':'验证'}" class="${train?'train':'val'}${nearby?' near':''}${s.id===r.row.id?' aim-target':''}">${s.id.slice(-1)}</i>`;
    }).join('')}</div>`).join('');
-   const score=(mode,m,title)=>`<button type="button" data-aim="mode-${mode}" class="aim-method" aria-pressed="${d.mode===mode}"><span>${title}</span><strong>${pct(m.accuracy)}</strong><small>准确率 · ${m.tp+m.tn} / 384</small></button>`;
+   const score=(mode,m,title)=>`<button type="button" data-aim="mode-${mode}" class="aim-method" aria-pressed="${d.mode===mode}"><span>${title}</span><strong>${pct(m.accuracy)}</strong><small>准确率 · ${m.tp+m.tn} / 384</small><small>漏检 ${m.fn}　误报 ${m.fp}</small></button>`;
    return `<div class="aim-grid">
     <section><h3>为什么换一批设备，分数就变了？</h3>
     <p>用转速和环境温度找 3 个近邻，至少 2 票故障就报警。切换划分方式，追踪同一个故障窗口 <b>B23-1</b>。</p>
@@ -230,6 +390,33 @@ window.AIModel=(()=>{
    };
    return `<div class="aim-matrix"><span>检修 ↓</span><span>不报警</span><span>报警</span><span>正常</span>${box('tn')}${box('fp')}<span>故障</span>${box('fn')}${box('tp')}</div>`;
   }
+  function auditFeedback(r,k){
+    const fix=correction(r,k),ok=d.direction===fix.direction;
+    const reason=fix.direction==='model'
+      ?`本例故障票占比是 ${pct(r.votes/k)}。10% 到 90% 的所有可选阈值都会保留这次${cells[cell(r)]}。要改变判定，需要改变邻居构成，例如检查特征或 k。`
+      :`当前投票是 ${r.votes}/${k}，占 ${pct(r.votes/k)}。把阈值${fix.direction==='up'?'上调':'下调'}到 ${fix.cut}% 就能改变这个窗口的判定。再看开发集的其他窗口，检查另一种错误有没有增加。`;
+    return `<p class="${ok?'aim-ok':'aim-orange'}">${ok?'判断正确。'+reason:'再想想。报警需要达到阈值。先用最低的 10% 和最高的 90% 各判断一次，再想哪种变化能纠正这个窗口。'}</p>`;
+  }
+  function sweepView(m,c){
+    const rows=sweep(m,c.k);
+    const ranked=weight===null?null:compareCosts(rows,weight);
+    const compare=`<div class="aim-weight"><h4>漏检一次，值得多处理多少误报？</h4>
+     <p>假定误报一次损失 1 点。先预测损失最低的是哪一行，再选每次漏检的损失，比较不同情景。</p>
+     <div role="group" aria-label="一次漏检的损失">${[1,4,10].map(n=>btn('loss-'+n,n+' 点',weight===n)).join('')}</div>
+     <p role="status">${ranked?`总损失 = 漏检数 × ${weight} + 误报数。最低 ${ranked.find(x=>x.best).loss} 点，共 ${ranked.filter(x=>x.best).length} 种投票规则。`: '当前只显示错误次数。'}</p></div>`;
+    return `<details class="aim-sweep">
+      <summary>保持邻居不变，比较 17 个报警阈值</summary>
+      <p>用同一批验证结果重新数票。每 5 个百分点一档，相同最低票数的档位合并展示。带回一个阈值后，点「训练并验证」更新本轮记录。</p>
+      ${compare}
+      <div class="aim-scroll" role="region" tabindex="0" aria-label="不同阈值对应的漏检和误报数及模拟损失">
+      <table><thead><tr><th>报警阈值</th><th>最低票数</th><th>漏检</th><th>误报</th>${ranked?'<th>总损失</th>':''}<th>操作</th></tr></thead>
+      <tbody>${(ranked||rows).map(r=>{
+        const active=c.cut>=r.cut&&c.cut<=r.end,next=c.cut<r.cut?r.cut:r.end;
+        return `<tr class="${active?'aim-used':''}"><td>${r.end===r.cut?r.cut:r.cut+'–'+r.end}%</td><td>${r.needed} / ${c.k}</td><td class="${r.fn>8?'aim-orange':'aim-ok'}">${r.fn}</td><td class="${r.fp>14?'aim-orange':'aim-ok'}">${r.fp}</td>${ranked?`<td>${r.loss}${r.best?' <b class="aim-blue">最低</b>':''}</td>`:''}<td>${active?'本轮':d.done?'已锁定':exp('adopt-'+next,`试 ${next}%`)}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      <p>损失仅用于比较按批四折验证的 384 个窗口。最低损失的方案仍需分别满足漏检和误报限制。切换损失不修改训练记录或盲测结果。</p>
+    </details>`;
+  }
   function audit(m){
    const r0=m.rows.find(r=>r.row.id===d.errorId);
    if(!filter && r0)filter=cell(r0);
@@ -243,9 +430,9 @@ window.AIModel=(()=>{
     <select aria-label="查看验证样本" data-ai-select="error">${rows.map(s=>`<option value="${s.row.id}" ${r===s?'selected':''}>${s.row.id} · ${s.votes} 票故障</option>`).join('')}</select></div>
     <p>第 ${r.row.fold+1} 折 · 实际${label(r.row.y)}，${r.votes}/${d.trained.k} 票故障，模型${action(r.alarm)}。</p>
     ${nearby(r,d.trained)}
-    ${wrong?`<h4>固定邻居，往哪个方向调节有助于减少${cells[filter]}？</h4>
-    <div class="aim-options aim-inline">${btn('dir-up','上调阈值',selected && d.direction==='up')}${btn('dir-down','下调阈值',selected && d.direction==='down')}</div>
-    ${selected && d.direction?`<p class="${d.direction===(r.row.y?'down':'up')?'aim-ok':'aim-orange'}">${d.direction===(r.row.y?'down':'up')?'正确。':'再想想。'}下调让报警更容易，漏检可能减少，误报可能增多。仅调整阈值无法修复所有错例。</p>`:''}`:'<p>这是一次正确判断。选择漏检或误报，继续分析。</p>'}`;
+    ${wrong?`<h4>固定邻居，怎样纠正这一个${cells[filter]}窗口？阈值可选 10% 到 90%。</h4>
+    <div class="aim-options aim-inline">${btn('dir-up','上调阈值',selected && d.direction==='up')}${btn('dir-down','下调阈值',selected && d.direction==='down')}${btn('dir-model','仅靠阈值无法纠正',selected && d.direction==='model')}</div>
+    ${selected && d.direction?auditFeedback(r,d.trained.k):''}`:'<p>这是一次正确判断。选择漏检或误报，继续分析。</p>'}`;
   }
   function threshold(c){
    return `故障票占比 ≥ ${c.cut}% 就报警，即 ${c.k} 票中至少 ${Math.ceil(c.k*c.cut/100)} 票故障。`;
@@ -266,7 +453,7 @@ window.AIModel=(()=>{
     </div>
     <p>${threshold(c)}</p>
     <div class="aim-head">${primary('run',d.done?'参数已锁定':'训练并验证',d.done)}${!d.done?exp('reset','初始参数'):''}</div>
-    ${help('训练时，程序做了什么？','kNN 把带标签的数据存在本机内存。每折只用 36 批训练数据计算各列均值 μ 和总体标准差 σ，以 z = (读数 − μ) / σ 同步转换训练和验证数据。计算每列 z 值之差的平方和，再开方得到欧氏距离。最近的 k 个窗口每个投一票，同距按训练集原顺序取。')}
+    ${help('训练时，程序做了什么？','kNN 把带标签的数据存在本机内存。每折只用 36 批训练数据计算各列均值 μ 和总体标准差 σ，以 z = (读数 − μ) / σ 同步转换训练和验证数据。计算每列 z 值之差的平方和，再开方得到欧氏距离。最近的 k 个窗口每个投一票，同距按训练集原顺序取。比较前先把测量值换成仪表最小刻度，例如 2.91、2.92、2.93 转成 291、292、293，避免舍入影响等距排序。')}
     ${help('提示 1 · 先固定阈值','先以振动为基准，再增加温升和电流。比较漏检、误报变化。无关特征同样会进入距离计算。')}
     ${help('提示 2 · 调整最低票数','漏检过多时尝试降低阈值。k 较小时，多个阈值可能对应相同的最低票数。试着将 k 调到 7，再让 3 张故障票就能触发报警。')}
     </section>
@@ -275,6 +462,10 @@ window.AIModel=(()=>{
     ${!active?`<p class="aim-tip">${m?'配置已修改，请重新训练以查看本轮结果。':'先点「训练并验证」，记录单特征基准，再逐个改变条件。'}</p>
      <div class="aim-lesson"><h4>为什么要同时约束两种错误？</h4><p>128 个故障窗口中，漏检 8 个意味着至少检出 120 个，召回率至少 93.75%。若一律报警，虽能抓到全部故障，却会制造 256 次误报。</p></div>`:`
      ${metrics(m)}${matrix(m,!d.done)}
+     <details><summary>用 Python 复现这次验证</summary>
+     <p>下载一个包含 384 个开发样本、四折划分和本轮参数的脚本。用 Python 3.10 或更新版本直接运行，检查漏检和误报数是否一致。无需安装第三方库。</p>
+     ${exp('export-python','下载开发集与复现脚本 .py')}</details>
+     ${sweepView(m,c)}
      <p class="${meets(m)?'aim-ok':'aim-orange'}">${meets(m)?'两项指标都已达标。':`${m.fn>8?'漏检需再少 '+(m.fn-8)+' 个。':''}${m.fp>14?'误报需再少 '+(m.fp-14)+' 个。':''}`}</p>
      ${old?`<p>对比上轮（${describe(d.prior)}），漏检 ${delta(m.fn-old.fn)}，误报 ${delta(m.fp-old.fp)}。</p>`:''}
      ${help('指标怎么算？',`召回率 = 检出 / 实际故障 = ${m.tp} / ${m.tp+m.fn}。精确率 = 检出 / 总报警 = ${m.tp} / ${m.tp+m.fp}（无报警时记作 —）。准确率 = 正确判断 / 全部 = ${m.tn+m.tp} / 384。`)}
@@ -290,6 +481,7 @@ window.AIModel=(()=>{
     ${metrics(m)}${matrix(m,false)}
     <p>共 ${m.tp+m.fn} 个故障窗口，检出 ${m.tp} 个。相比四折验证，召回率${gap===0?'没有变化':(gap>0?'上升':'下降')+' '+Math.abs(gap).toFixed(1)+' 个百分点'}。</p>
     <p>同批窗口彼此相关，96 个窗口只代表 12 批。保留本次结果，若要继续调参并独立评估，还需另采新批次。</p>
+    <div class="aim-head">${exp('export-full','下载完整复现脚本 .py')}</div><p>脚本包含 480 个模拟窗口、训练参数、验证折和盲测结果，使用 Python 3.10+ 直接运行。修改模型参数后，只报告开发集指标。</p>
     <p class="aim-ok">已完成三个挑战 · ${describe(d.trained)}</p>
     </section>`;
   }
@@ -396,8 +588,17 @@ window.AIModel=(()=>{
    const key=button.dataset.aim;
    const [op,arg]=key.split('-');
    hint=note='';
+   if(op==='loss'&&['1','4','10'].includes(arg)){
+    weight=Number(arg);draw();return;
+   }
    if(op==='export'){
+    if(arg==='python'||arg==='full'){
+     const full=arg==='full';
+     if(!d.trained||!same(d.setup,d.trained)||(full&&!d.done))return;
+     return download('ForgeLab_kNN_'+(full?'full':'dev')+'.py',reproduce(d.trained,full),'text/x-python');
+    }
     if(arg==='report'){
+     if(!d.done)return;
      const rows=['group','blind'].map(mode=>{
       const m=result(d.trained,mode);
       return [mode==='group'?'按批四折':'独立测试',describe(d.trained),m.rows.length,m.tp,m.fn,m.fp,m.tn,pct(m.recall),pct(m.precision),pct(m.accuracy)];
@@ -424,6 +625,12 @@ window.AIModel=(()=>{
     return;
    }
    if(d.done)return;
+   if(op==='adopt' && cuts.includes(Number(arg))){
+    filter='';note='已带回 '+arg+'% 的阈值，点击「训练并验证」计算本轮指标。';
+    update({setup:{...d.setup,cut:Number(arg)},errorId:'',direction:''});
+    q('[data-aim="run"]')?.focus?.();
+    return;
+   }
    if(op==='reset'){filter='';return update({setup:defaults,errorId:'',direction:''})}
    if(op==='run'){
     filter='';
@@ -458,5 +665,5 @@ window.AIModel=(()=>{
 
  }
  return {title:'AI 设备故障诊断',brief:'用电机传感器数据训练 kNN，识别批次泄漏，核查错例，再对新批次做一次独立盲测。',sources,clean,mount,
-  model:{features,samples,generate,fit,validate,blind,meets,leakage,defaults,config}};
+  model:{features,samples,generate,fit,validate,blind,meets,leakage,defaults,config,sweep,compareCosts,correction,reproduce}};
 })();

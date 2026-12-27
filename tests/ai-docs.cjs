@@ -63,6 +63,10 @@ function simulate(id) {
   assert.deepEqual(results,actual[id]);
   click('jump',{page:1,key:'cases.0.input'});
   assert.ok(root.innerHTML.includes('去在线编程'));
+  assert.equal(nodes['[data-script-card]'].hidden,false);
+  const calls=nodes['[data-script]'].value;
+  const labelled=execFileSync(process.env.FORGELAB_PYTHON || 'python3',['-I','-c',"__name__='offline'\n"+project.solution+'\n'+calls],{encoding:'utf8',timeout:3500});
+  assert.deepEqual(labelled.trim().split('\n').map(s=>s.split(' ')[0]),['T01','T02','T03']);
   type('env','private environment');
   results.forEach((v,i)=>{
     type(`cases.${i}.actual`,'observed '+JSON.stringify(v));
@@ -92,7 +96,7 @@ function simulate(id) {
   assert.equal(download.type,'text/markdown');
   assert.ok(download.text.includes('追溯矩阵')&&download.text.includes('3 项')&&download.text.includes('&lt;tag&gt;'));
   assert.ok(download.text.includes('    private\n    <script>example</script>'));
-  const first=download.text;
+  const first=download.text,baseline=copy(doc);
   stop();assert.deepEqual(Object.keys(events),[]);
   stop=mount();
   assert.deepEqual(copy(docs.clean(doc)),doc);
@@ -132,6 +136,104 @@ function simulate(id) {
   assert.equal(doc.done,false);
   click('sample');
   assert.equal(doc.reqs[0].need,'请尽快完成');
+  stop();
+
+  // Change exactly one dependency. An archived document must stay reproducible.
+  const restore=()=>{doc=copy(baseline);stop=mount();click('page',{page:1})};
+  const linked=req=>baseline.cases.flatMap((item,i)=>item.req===req?[i]:[]);
+  for(const [field,val,rows,reset] of [
+    ['cases.0.input','another_call()', [0],true],
+    ['cases.1.req',0,[1],true],
+    ['cases.0.expected','新预期',[0],false],
+    ['cases.0.actual','新实测',[0],false],
+    ['reqs.1.signature','new_call()',linked(1),true],
+    ['reqs.0.units','new units',linked(0),true],
+    ['env','Python 3.12.9',[0,1,2],true]
+  ]){
+    restore();
+    type(field,val);
+    assert.equal(doc.rev,2);
+    assert(!doc.done&&!doc.verified);
+    assert.equal(doc.change,'');
+    doc.cases.forEach((t,i)=>{
+      if(!rows.includes(i))return assert.deepEqual(t,baseline.cases[i]);
+      assert.equal(t.result,'pending');
+      assert.equal(t.prior.actual,baseline.cases[i].actual);
+      assert.equal(t.actual,reset?'':field.endsWith('.actual')?val:baseline.cases[i].actual);
+      assert.equal(nodes[`[data-field="cases.${i}.actual"]`].value,t.actual);
+      assert.equal(nodes[`[data-field="cases.${i}.result"]`].value,'pending');
+    });
+    type('change','只更改测试条件');type('verified',true);
+    assert(!doc.done&&!doc.verified);
+    assert.deepEqual(copy(docs.clean(doc)),doc);
+    click('export');assert.match(download.text,/待检查/);
+    click('past',{pos:0});assert.equal(download.text,first);
+    stop();
+  }
+
+  if(id==='embedded'){
+    restore();
+    type('cases.0.input','step(10, 0)');
+    assert(nodes['[data-script-card]'].hidden);
+    assert(!nodes['[data-script]'].value.includes('step(10, 0)'));
+    type('cases.0.expected','降低到 0%');
+    assert.equal(doc.cases[0].prior.input,'step(10, 90)');
+    assert.equal(doc.cases[0].prior.actual,'observed 30');
+    type('cases.0.actual','0');
+    type('cases.0.result','pass');
+    type('change','增加目标为零的情形');
+    type('verified',true);
+    assert(doc.done&&!doc.cases[0].prior);
+    click('archive');
+    assert.deepEqual(doc.history.map(h=>h.rev),[2,1]);
+    stop();
+  }
+  if(id==='iot'){
+    assert.match(baseline.reqs[1].units,/记录编号/);
+    assert.doesNotMatch(baseline.reqs[1].units,/统计条数/);
+  }
+
+  // A locally verified external record is independent until the student attaches online proof.
+  const draft='private source for '+id;
+  const run={code:draft,output:'private raw output',error:''};
+  const ide=context.ide={code:draft,run};
+  context.onlineEvidence=['项目自动测试 · 6/6'];
+  context.evidence=context.evidence.concat(context.onlineEvidence);
+  restore();
+  assert.equal(doc.source,'');
+  assert.deepEqual(copy(docs.sync(doc,ide)),doc);
+  click('proof',{pos:1});
+  type('change','加入在线验收摘要');type('verified',true);click('archive');
+  assert(doc.done&&doc.source&&doc.run);
+  click('export');
+  const second=download.text;
+  assert.doesNotMatch(second,/private source|private raw output/);
+  click('ask');
+  assert.doesNotMatch(asked,/private|项目自动测试|observed/);
+  stop();
+  const same=copy(docs.sync(copy(doc),copy(ide)));
+  assert.deepEqual(same,doc);
+  const rerun=copy(docs.sync(doc,{code:draft,run:{...run,output:'failed'}}));
+  assert(!rerun.done&&rerun.rev===3&&rerun.cases.every(t=>t.result==='pending'&&t.prior.why==='run'));
+  assert.equal(rerun.evidence,'');
+  assert.match(rerun.priorEvidence,/项目自动测试/);
+  const changed=copy(docs.sync(doc,{code:draft+'# edit',run}));
+  assert(changed.cases.every(t=>!t.actual&&t.prior.why==='code'));
+  assert(!changed.done&&!changed.verified&&changed.rev===3);
+  assert.deepEqual(changed.history,doc.history);
+  assert.deepEqual(copy(docs.clean(changed)),changed);
+  context.ide={code:draft+'# edit',run};
+  stop=mount();
+  assert(!doc.done&&doc.rev===3);
+  click('past',{pos:0});assert.equal(download.text,second);
+  click('past',{pos:1});assert.equal(download.text,first);
+  stop();
+
+  // New records can opt out when the evidence comes from an independent local script.
+  doc=null;stop=mount();click('sample');
+  assert(doc.source);
+  type('source',false);
+  assert.equal(doc.source,'');
   stop();
 }
 Object.keys(actual).forEach(simulate);

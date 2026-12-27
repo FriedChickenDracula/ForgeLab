@@ -296,4 +296,5 @@
     return ()=>{stop();root.remove()};
   };
 
+  window.commission.currentPass=d=>!!(d?.done&&safe(d.values)&&inspect(d.values).passed===fixtures.length);
 })();

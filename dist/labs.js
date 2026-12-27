@@ -21,6 +21,20 @@ function rangeControl(name,title,value,min,max,step,unit){
 function readout(label,value,id){
  return `<div><small>${label}</small><strong id="${id}">${value}</strong></div>`;
 }
+function labConfigPass(id,d){
+ if(!d)return false;
+ if(id==='embedded')return d.f===500&&d.d===35;
+ if(id==='industrial')return !d.series&&d.hi===80&&d.lo===75;
+ if(id==='iot')return d.filter===mqttLabFilter;
+ if(id==='robot')return d.hits?.length===2;
+ return false;
+}
+function labHistorical(id){return !!state.labs?.[id]&&!labConfigPass(id,state.drafts?.[id])}
+function labBadge(id){
+ if(!state.labs?.[id])return '';
+ if(labHistorical(id))return '<span class="tag">历史已通过 · 当前待验收</span>';
+ return label(id==='robot'?'两处目标已完成':'已完成');
+}
 function resultBox(pass,text,save){
  $('#outcome').innerHTML=`<div class="${pass?'good':'retry'}"><b>${pass?'挑战完成':'再调一调'}</b><p>${escapeText(text)}</p></div>`;
  if(pass)save(text);
@@ -70,7 +84,7 @@ function embeddedLab(el,save,previous,draft={}){
  $('#pinWave').onclick=()=>{ref=ref?null:[+f.value,+d.value];update()};
  f.oninput=d.oninput=update;
  $('#resetLab').onclick=()=>{f.value=200;d.value=60;ref=null;scale=false;update()};
- $('#verify').onclick=()=>{const pass=+f.value===500&&+d.value===35;resultBox(pass,pass?'500 Hz、35% 占空比。每 2 ms 导通 0.7 ms，平均电压为 1.155 V。':+f.value!==500?'当前周期为 '+(1000/f.value).toFixed(2)+' ms。先把周期调到 2 ms，再观察高电平时间。':'周期已正确。再算一下 0.7 ms 占 2 ms 的百分比。',save)};
+ $('#verify').onclick=()=>{const pass=labConfigPass('embedded',{f:+f.value,d:+d.value});resultBox(pass,pass?'500 Hz、35% 占空比。每 2 ms 导通 0.7 ms，平均电压为 1.155 V。':+f.value!==500?'当前周期为 '+(1000/f.value).toFixed(2)+' ms。先把周期调到 2 ms，再观察高电平时间。':'周期已正确。再算一下 0.7 ms 占 2 ms 的百分比。',save)};
  update();
 }
 function alarmModel(data,hi,lo){
@@ -84,10 +98,11 @@ function alarmModel(data,hi,lo){
  });
  return {events,states};
 }
+function industrialSample(){return [72,74,77,79,80,79,81,79,80,83,81,78,76,75,74,78,79,80,79,81,76,75,73]}
 function industrialLab(el,save,previous,draft={}){
- const sample=[72,74,77,79,80,79,81,79,80,83,81,78,76,75,74,78,79,80,79,81,76,75,73];
+ const sample=industrialSample();
  let series=draft.series||sample;
- renderBench(el,'按工艺要求在 80 °C 触发告警，温度降低 5 °C 后才解除。调整两条阈值线，让整段回放只产生两次告警和两次恢复。',
+ renderBench(el,'本实验单次达标即切换状态。设触发线为 80 °C，恢复线比触发线低 5 °C，让整段回放只产生两次告警和两次恢复。后续编程项目会增加连续两次命中的条件。',
  rangeControl('trigger','触发温度 ≥',80,77,84,1,'°C')+rangeControl('release','恢复温度 ≤',79,72,79,1,'°C'),
  graphFrame('模拟产线 · 电机温度','采样间隔 1 s','<div id="alarmplot"></div>')+
  `<div class="playcontrols"><button id="replay" class="btn secondary sm">回放</button><input type="range" min="0" max="${series.length-1}" step="1" aria-label="采样时间" value="${series.length-1}" id="timepoint"><output id="timeOut"></output></div>
@@ -97,13 +112,18 @@ function industrialLab(el,save,previous,draft={}){
  hi.value=draft.hi??80;lo.max=Math.min(79,+hi.value-1);lo.value=draft.lo??79;time.value=draft.t??(series.length-1);
  $('#temps').value=series.join(', ');
  let t;
- function stop(){clearInterval(t);t=null;play.innerHTML=icon('play',16)+'回放'}
- function draw(){
+ function stop(){
+  if(t!=null){clearInterval(t);persist()}
+  t=null;play.innerHTML=icon('play',16)+'回放';
+ }
+ function draw(saveNow=true){
   const H=+hi.value,L=+lo.value,s=+time.value;
-  $('#triggerOut').textContent=H+' °C';$('#releaseOut').textContent=L+' °C';$('#timeOut').textContent=s+' s';
+  if($('#triggerOut').textContent!==H+' °C')$('#triggerOut').textContent=H+' °C';
+  if($('#releaseOut').textContent!==L+' °C')$('#releaseOut').textContent=L+' °C';
+  $('#timeOut').textContent=s+' s';
   const {events,states}=alarmModel(series.slice(0,s+1),H,L);
   const X=i=>47+528*i/(series.length-1),Y=v=>232-(v-70)*14;
-  takeLabDraft('industrial',{hi:H,lo:L,t:s,series:series===sample?null:series});
+  takeLabDraft('industrial',{hi:H,lo:L,t:s,series:series===sample?null:series},saveNow);
   $('#verify').textContent=series===sample?'验证结果':'恢复任务样本';
   $('.instrument-top span',el).textContent=series===sample?'任务样本 · 1 s':'自定义 · 1 s';
   $('#exportAlarms').onclick=()=>{
@@ -113,9 +133,9 @@ function industrialLab(el,save,previous,draft={}){
   $('#alarmplot').innerHTML=`<svg class="plot" viewBox="0 0 620 270" role="img" aria-label="温度曲线，触发温度 ${H} 度，恢复温度 ${L} 度，当前 ${s} 秒">
   ${[72,75,78,81,84].map(v=>`<path d="M47 ${Y(v)}H578" stroke="#30383b"/><text x="12" y="${Y(v)+5}" fill="#9ea8af" font-size="15">${v}°</text>`).join('')}
   ${Array.from(new Set(Array.from({length:6},(_,i)=>Math.round(i*(series.length-1)/5)))).map(i=>`<path d="M${X(i)} 20V235" stroke="#30383b"/><text x="${X(i)}" y="255" fill="#9ea8af" font-size="15" text-anchor="middle">${i}s</text>`).join('')}
-  ${[[H,'#ff9d68'],[L,'#76adff']].map(([v,col])=>`<path d="M47 ${Y(v)}H578" stroke="${col}" stroke-width="2" stroke-dasharray="6 5"/><text x="588" y="${Y(v)+5}" fill="${col}" font-size="15">${v}</text>`).join('')}
+  ${[[H,'#ff9d68'],[L,'#76adff']].map(([v,col])=>`<path d="M47 ${Y(v)}H578" stroke="${col}" stroke-width="2" stroke-dasharray="${v===H?'9 5':'3 4'}"/><text x="588" y="${Y(v)+5}" fill="${col}" font-size="15">${v}</text>`).join('')}
   ${states.map((on,i)=>on?`<rect x="${X(i)}" y="21" height="210" width="${i<s?528/(series.length-1):1}" fill="#ff895216"/>`:'').join('')}
-  <polyline points="${coords.join(' ')}" fill="none" stroke="#44494a" stroke-width="2"/>
+  <polyline points="${coords.join(' ')}" fill="none" stroke="#68767c" stroke-width="2.5"/>
   <polyline points="${coords.slice(0,s+1).join(' ')}" fill="none" stroke="#bcf751" stroke-width="2.5"/>
   ${events.map(e=>`<circle cx="${X(e.s)}" cy="${Y(e.v)}" r="5" fill="${e.active?'#ff9d68':'#76adff'}" stroke="#111"/>`).join('')}
   <path d="M${X(s)} 20V232" stroke="#e3e8eb" stroke-dasharray="3 4"/><circle cx="${X(s)}" cy="${Y(series[s])}" r="5" fill="#bcf751" stroke="#fff"/></svg><div class="plot-key"><span>测量值</span><span>恢复线</span><span>触发线</span></div>`;
@@ -124,21 +144,28 @@ function industrialLab(el,save,previous,draft={}){
  }
  hi.oninput=lo.oninput=()=>{lo.max=Math.min(+hi.value-1,79);$('#outcome').innerHTML='';draw()};
  time.oninput=()=>{stop();draw()};
- play.onclick=()=>{if(t){stop();return}if(+time.value>=series.length-1)time.value=0;draw();play.textContent='暂停';t=setInterval(()=>{time.value=Number(time.value)+1;draw();if(+time.value>=series.length-1)stop()},370)};
+ play.onclick=()=>{if(t){stop();return}if(+time.value>=series.length-1)time.value=0;draw();play.textContent='暂停';t=setInterval(()=>{time.value=Number(time.value)+1;draw(false);if(+time.value>=series.length-1)stop()},370)};
  function changeData(newData){stop();series=newData;time.max=series.length-1;time.value=time.max;$('#temps').value=series.join(', ');$('#outcome').innerHTML='';$('#tempInfo').textContent=series===sample?'已恢复任务样本。':'已载入 '+series.length+' 个采样值。自定义数据用于自由回放。';draw()}
  $('#sampleTemps').onclick=()=>changeData(sample);
  $('#applyTemps').onclick=()=>{const next=parseTemps($('#temps').value);if(!next){$('#tempInfo').textContent='温度序列无效，请检查范围、空值和数量。';return}changeData(next)};
  $('#resetLab').onclick=()=>{changeData(sample);hi.value=80;lo.max=79;lo.value=79;time.value=series.length-1;$('#outcome').innerHTML='';draw()};
- $('#verify').onclick=()=>{if(series!==sample){changeData(sample);return}stop();time.value=series.length-1;draw();const pass=+hi.value===80&&+lo.value===75;resultBox(pass,pass?'80 °C 触发，75 °C 恢复。两次告警分别发生在第 4、17 秒，恢复发生在第 13、21 秒。':+hi.value!==80?'触发温度应设为 80 °C。':'两条阈值线现在相差 '+(hi.value-lo.value)+' °C，要求相差 5 °C。',save)};
- stop();draw();return stop;
+ $('#verify').onclick=()=>{if(series!==sample){changeData(sample);return}stop();time.value=series.length-1;draw();const pass=labConfigPass('industrial',{hi:+hi.value,lo:+lo.value});resultBox(pass,pass?'80 °C 触发，75 °C 恢复。两次告警分别发生在第 4、17 秒，恢复发生在第 13、21 秒。':+hi.value!==80?'触发温度应设为 80 °C。':'两条阈值线现在相差 '+(hi.value-lo.value)+' °C，要求相差 5 °C。',save)};
+ stop();draw();
+ const flush=()=>{if(t!=null)persist()};
+ window.addEventListener('pagehide',flush);
+ return ()=>{window.removeEventListener('pagehide',flush);stop()};
 }
+function mqttTextValid(text){
+ return typeof text==='string'&&text.length>0&&!/[\u0000\ud800-\udfff]/u.test(text)&&new TextEncoder().encode(text).length<=65535;
+}
+function mqttTopicValid(topic){return mqttTextValid(topic)&&!/[+#]/.test(topic)}
 function mqttValid(filter){
- if(!filter||new TextEncoder().encode(filter).length>65535||filter.includes('\u0000'))return false;
+ if(!mqttTextValid(filter))return false;
  const parts=filter.split('/');
  return parts.every((p,i)=>p==='+'||(p==='#'&&i===parts.length-1)||!/[#+]/.test(p));
 }
 function mqttMatch(filter,topic){
- if(!mqttValid(filter))return false;
+ if(!mqttValid(filter)||!mqttTopicValid(topic))return false;
  const f=filter.split('/'),p=topic.split('/');
  if(topic.startsWith('$')&&(f[0]==='+'||f[0]==='#'))return false;
  for(let i=0;i<f.length;i++){
@@ -147,9 +174,10 @@ function mqttMatch(filter,topic){
  }
  return f.length===p.length;
 }
+const mqttLabFilter='factory/+/+/temp';
 function iotLab(el,save,previous,draft={}){
  const data=[['factory/line1/motor1/temp','62 °C'],['factory/line1/motor1/speed','860 rpm'],['factory/line2/motor2/temp','75 °C'],['factory/line2/motor2/speed','920 rpm'],['factory/line1/motor2/temp','73 °C'],['factory/line2/motor1/status','RUN'],['office/line1/motor1/temp','26 °C'],['factory/line1/motor1/temp/raw','620']];
- const goal='factory/+/+/temp';
+ const goal=mqttLabFilter;
  renderBench(el,'订阅 factory 下任意产线、任意设备的 temp 消息。只接收四层主题，不接收办公室和下一级的原始数据。',
  `<label class="filter-input">订阅过滤器<input id="filter" type="text" autocomplete="off" spellcheck="false" maxlength="120" value="factory/#"></label><div class="presets"><button data-filter="factory/#">工厂全量</button><button data-filter="factory/line1/+/temp">一号线温度</button><button data-filter="+/+/+/temp">所有温度</button></div><div id="syntax"></div><details><summary>逐层检查一条主题</summary><label class="filter-input">发布主题<input id="traceTopic" maxlength="160" spellcheck="false" autocomplete="off"></label><div id="topicLog"></div></details>`,
  `<div class="instrument-top"><h3>模拟消息代理</h3><span>MQTT · 本地样本</span></div>
@@ -163,7 +191,8 @@ function iotLab(el,save,previous,draft={}){
   const f=input.value;let matched=0,right=0;
   takeLabDraft('iot',{filter:f,topic:probe.value,only});
   $('#filterMiss').textContent=only?'查看全部':'只看误收与漏收';
-  $('#topicLog').innerHTML=traceTopic(f,probe.value).map(t=>'<p>'+escapeText(t)+'</p>').join('')+(mqttValid(f)&&probe.value&&!/[+#\\u0000]/.test(probe.value)?'<b>'+(mqttMatch(f,probe.value)?'匹配成功':'未匹配')+'</b>':'');
+  const valid=mqttValid(f)&&mqttTopicValid(probe.value);
+  $('#topicLog').innerHTML=traceTopic(f,probe.value).map(t=>'<p>'+escapeText(t)+'</p>').join('')+(valid?'<b>'+(mqttMatch(f,probe.value)?'匹配成功':'未匹配')+'</b>':'');
   $('#outcome').innerHTML='';$('#syntax').textContent=mqttValid(f)?'规则有效 · 区分大小写':'规则无效。+ 须独占一层，# 只能独占最后一层。';
   $('#syntax').className=mqttValid(f)?'valid':'invalid';
   $('#messages').innerHTML=data.map(([topic,v])=>{
@@ -178,7 +207,7 @@ function iotLab(el,save,previous,draft={}){
  input.oninput=probe.oninput=update;$('#filterMiss').onclick=()=>{only=!only;update()};
  $$('.presets button',el).forEach(b=>b.onclick=()=>{input.value=b.dataset.filter;update();input.focus()});
  $('#resetLab').onclick=()=>{input.value='factory/#';probe.value='factory/line1/motor1/temp/raw';only=false;update()};
- $('#verify').onclick=()=>{const f=input.value,pass=f===goal;resultBox(pass,pass?'factory/+/+/temp 精确匹配 3 条温度消息，成功过滤另外 5 条。':!mqttValid(f)?'先检查过滤器中的通配符语法。':f.includes('#')?'试试只匹配一层的通配符。多层通配符可能让原始数据混进来。':'检查漏收和误收的行。需要同时覆盖任意产线和设备，并排除非工厂主题。',save)};
+ $('#verify').onclick=()=>{const f=input.value,pass=labConfigPass('iot',{filter:f});resultBox(pass,pass?'factory/+/+/temp 精确匹配 3 条温度消息，成功过滤另外 5 条。':!mqttValid(f)?'先检查过滤器中的通配符语法。':f.includes('#')?'试试只匹配一层的通配符。多层通配符可能让原始数据混进来。':'检查漏收和误收的行。需要同时覆盖任意产线和设备，并排除非工厂主题。',save)};
  input.onkeydown=e=>{if(e.key==='Enter')$('#verify').click()};update();
 }
 

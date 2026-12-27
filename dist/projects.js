@@ -1,15 +1,97 @@
 (() => {
+  // 自测、在线验收和下载脚本共用返回类型。Python 的 True == 1，故不能只比值。
+  const contracts = {
+    embedded: {
+      fn:'step', require:'0 至 100 的整数 int，不接受浮点数或布尔值',
+      test:'type(value) is int and 0 <= value <= 100',
+      other:'pulse_us 返回整数微秒数。replay 返回列表，每项为两个整数构成的元组。'
+    },
+    industrial: {
+      fn:'update', require:'元组 (bool, int)，计数只能为 0 或 1，例如 (True, 0)',
+      test:'type(value) is tuple and len(value) == 2 and type(value[0]) is bool and type(value[1]) is int and value[1] in (0, 1)',
+      other:'replay 返回事件列表，每条事件为 (整数秒数, 通道名, 事件名)。'
+    },
+    robot: {
+      fn:'tip', require:'两个有限数值组成的元组或列表，坐标不能用布尔值',
+      test:'type(value) in (tuple, list) and len(value) == 2 and all(type(x) in (int, float) and math.isfinite(x) for x in value)',
+      tolerance:1e-6,
+      other:'末端距离误差需小于 0.000001 mm。sample 返回角度元组列表，原路径点须保留，插值误差需小于 0.000001°。inspect 返回整数编号列表。'
+    },
+    iot: {
+      fn:'match', require:'布尔值 True 或 False',
+      test:'type(value) is bool',
+      other:'valid 也返回布尔值。route 返回字典，键为业务名，值为记录编号列表。'
+    }
+  };
+  // 校验标记随原有输出保存，改动验收语义时递增版本。
+  for (const c of Object.values(contracts)) c.stamp = `工栈验收 · ${c.fn} · 规则 2`;
+
+  function checker(c) {
+    const points = c.tolerance ? `
+    import math
+
+    def near(value, expected):
+        return (${c.test}
+                and math.hypot(value[0] - expected[0], value[1] - expected[1]) < ${c.tolerance})
+` : '';
+    const compare = c.tolerance ? `
+        if fn is tip:
+            return near(value, expected)
+        if fn is sample:
+            return (type(value) is list and len(value) == len(expected)
+                    and all(type(p) is tuple and near(p, q) and (q not in args[0] or p == q)
+                            for p, q in zip(value, expected)))` : '';
+    return `${points}
+    def exact(value, expected):
+        if type(value) is not type(expected):
+            return False
+        if type(value) in (list, tuple):
+            return (len(value) == len(expected)
+                    and all(exact(v, e) for v, e in zip(value, expected)))
+        if type(value) is dict:
+            return (value.keys() == expected.keys()
+                    and all(exact(value[k], v) for k, v in expected.items()))
+        return value == expected
+
+    def matches(fn, args, value, expected):${compare}
+        return exact(value, expected)
+
+    results = []
+    for name, cases in tests:
+        for fn, args, expected in cases:
+            call = getattr(fn, "__name__", "函数") + "(" + ", ".join(map(repr, args)) + ")"
+            try:
+                value = fn(*args)
+                if fn is ${c.fn} and not (${c.test}):
+                    reason = "应返回${c.require}，实际 " + repr(value)[:140]
+                elif matches(fn, args, value, expected):
+                    continue
+                else:
+                    reason = "期望 " + repr(expected)[:180] + "，实际 " + repr(value)[:180]
+            except Exception as exc:
+                reason = type(exc).__name__ + " · " + " ".join(str(exc).splitlines())[:160]
+            print("核对", name, call[:180], reason)
+            results.append((name, False))
+            break
+        else:
+            results.append((name, True))
+    print("${c.stamp}")
+    for name, ok in results:
+        print("通过" if ok else "待完成", name)
+`;
+  }
+
   // 两个版本共用输入与验收条件。替换的仅是需要补全的函数体。
-  const build = (template, parts) => {
+  const build = (contract, template, parts) => {
     function render(which) {
       return template.trim().replace(/^[ ]*@@(\w+)$/gm, (_, key) =>
         parts[key][which].trim().split('\n').map(s => s ? '    ' + s : '').join('\n')
       ) + '\n';
     }
-    return {starter: render(0), solution: render(1)};
+    return {starter: render(0), solution: render(1), contract};
   };
 
-  const pwm = build(`
+  const pwm = build(contracts.embedded, `
 """运行 python dimmer.py，观察每帧的 PWM 高电平时长。"""
 
 PERIOD = 250          # 每个载波周期 250 个计数
@@ -20,35 +102,40 @@ INPUT = [0, 65, 110, 100, 100, 100, 10, 10, 10, -5, -5]
 
 
 def step(last, request):
-    """输入为整数百分比。先限幅到 0～100，再限制单帧变化量。"""
+    """输入、输出均为整数百分比。先限幅到 0～100，再限制单帧变化量。"""
     @@step
 
 
 def pulse_us(percent):
-    """将有效百分比换算为最接近的整数计数，恰好半格时向上取整。"""
+    """将有效百分比换算为最接近的计数，恰好半格向上取整，返回整数微秒数。"""
     @@pulse
 
 
 def replay(requests):
-    """初始占空比为 0。逐帧返回 (下发百分比, 单周期高电平微秒数)。"""
+    """从 0 开始，返回 (下发百分比, 单周期高电平微秒数) 整数元组的列表。"""
     @@replay
 
 
 def main():
-    rows = replay(INPUT)
-    print("时间/ms   请求/%   下发/%   高电平/μs")
-    for i, (p, width) in enumerate(rows):
-        print(f"{i * FRAME_MS:7} {INPUT[i]:8} {p:8} {width:12}")
+    try:
+        rows = replay(INPUT)
+        print("时间/ms   请求/%   下发/%   高电平/μs")
+        for i, (p, width) in enumerate(rows):
+            print(f"{i * FRAME_MS:7} {INPUT[i]:8} {p:8} {width:12}")
+    except Exception as exc:
+        print("回放失败", exc)
+    # 每项依次核对 (函数, 输入元组, 期望值)，遇到错误时给出反例。
     tests = [
-        ("上下限", step(95, 120) == 100 and step(3, -8) == 0),
-        ("双向斜坡", step(10, 90) == 30 and step(85, 3) == 65),
-        ("就近到达", step(50, 57) == 57 and step(60, 55) == 55),
-        ("计数取整", [pulse_us(p) for p in (0, 1, 25, 100)] == [0, 12, 252, 1000]),
-        ("整段回放", [p for p, _ in rows] == [0, 20, 40, 60, 80, 100, 80, 60, 40, 20, 0]),
-        ("独立回放", replay([]) == [] and replay([3, 60, 45]) == [(3, 32), (23, 232), (43, 432)]),
+        ("上下限", [(step, (95, 120), 100), (step, (3, -8), 0)]),
+        ("双向斜坡", [(step, (10, 90), 30), (step, (85, 3), 65)]),
+        ("就近到达", [(step, (50, 57), 57), (step, (60, 55), 55), (step, (0, 0), 0)]),
+        ("计数取整", [(pulse_us, (p,), width) for p, width in
+                    [(0, 0), (1, 12), (2, 20), (25, 252), (100, 1000)]]),
+        ("整段回放", [(replay, (INPUT,), [(0, 0), (20, 200), (40, 400), (60, 600), (80, 800),
+                   (100, 1000), (80, 800), (60, 600), (40, 400), (20, 200), (0, 0)])]),
+        ("独立回放", [(replay, ([],), []), (replay, ([3, 60, 45],), [(3, 32), (23, 232), (43, 432)])]),
     ]
-    for name, ok in tests:
-        print("通过" if ok else "待完成", name)
+${checker(contracts.embedded)}
 
 
 if __name__ == "__main__":
@@ -79,7 +166,7 @@ return rows`
     ]
   });
 
-  const alarm = build(`
+  const alarm = build(contracts.industrial, `
 """运行 python alarms.py，回放两台设备的温度采样。"""
 
 HIGH, LOW = 80, 75
@@ -92,35 +179,38 @@ STREAMS = {
 
 
 def update(active, count, value):
-    """返回 (新告警状态, 连续命中次数)。状态翻转时次数归零。"""
+    """返回元组 (新告警状态 bool, 连续命中次数 int)。状态翻转时次数归零。"""
     @@update
 
 
 def replay(streams):
-    """输入为等长序列。按秒和通道顺序，仅输出状态变化的 (秒, 通道, 事件)。"""
+    """输入为等长序列。按秒和通道顺序，返回状态变化的 (秒, 通道, 事件) 元组列表。"""
     @@replay
 
 
 def main():
-    events = replay(STREAMS)
-    print("事件总数", len(events))
-    for t, sensor, event in events:
-        print(f"t={t}s  设备 {sensor}  {event}")
+    try:
+        events = replay(STREAMS)
+        print("事件总数", len(events))
+        for t, sensor, event in events:
+            print(f"t={t}s  设备 {sensor}  {event}")
+    except Exception as exc:
+        print("回放失败", exc)
+    # 每项依次核对 (函数, 输入元组, 期望值)，遇到错误时给出反例。
     tests = [
-        ("上限含等号", update(False, 1, 80) == (True, 0)),
-        ("下限含等号", update(True, 1, 75) == (False, 0)),
-        ("滞回区清计数", update(True, 1, 78) == (True, 0)
-         and update(False, 1, 78) == (False, 0)),
-        ("丢样时保持状态", update(True, 1, None) == (True, 0)
-         and update(False, 1, None) == (False, 0)),
-        ("瞬时越界", replay({"C": [71, 85, 72, 81, None, 84]}) == []),
-        ("双通道回放", events == [(2, "A", "触发"), (3, "B", "触发"),
-                                 (7, "B", "恢复"), (8, "A", "恢复")]),
-        ("同秒事件", replay({"C": [81, 81], "D": [82, 82]})
-         == [(1, "C", "触发"), (1, "D", "触发")]),
+        ("上限含等号", [(update, (False, 1, 80), (True, 0)), (update, (False, 0, 80), (False, 1))]),
+        ("下限含等号", [(update, (True, 1, 75), (False, 0)), (update, (True, 0, 75), (True, 1))]),
+        ("滞回区清计数", [(update, (True, 1, 78), (True, 0)), (update, (False, 1, 78), (False, 0)),
+                       (update, (False, 1, 79.99), (False, 0)), (update, (True, 1, 75.01), (True, 0))]),
+        ("丢样时保持状态", [(update, (True, 1, None), (True, 0)), (update, (False, 1, None), (False, 0))]),
+        ("瞬时越界", [(replay, ({"C": [71, 85, 72, 81, None, 84]},), []),
+                   (replay, ({"A": [80, 80, 75, None, 74, 75]},), [(1, "A", "触发"), (5, "A", "恢复")])]),
+        ("双通道回放", [(replay, (STREAMS,), [(2, "A", "触发"), (3, "B", "触发"),
+                                            (7, "B", "恢复"), (8, "A", "恢复")])]),
+        ("同秒事件", [(replay, ({"C": [81, 81], "D": [82, 82]},), [(1, "C", "触发"), (1, "D", "触发")]),
+                   (replay, ({"D": [81, 81], "C": [82, 82]},), [(1, "D", "触发"), (1, "C", "触发")])]),
     ]
-    for name, ok in tests:
-        print("通过" if ok else "待完成", name)
+${checker(contracts.industrial)}
 
 
 if __name__ == "__main__":
@@ -154,7 +244,7 @@ return events`
     ]
   });
 
-  const robot = build(`
+  const robot = build(contracts.robot, `
 """运行 python path_check.py，比较两条关节路径的末端采样点。"""
 from math import ceil, cos, hypot, radians, sin
 
@@ -167,45 +257,46 @@ VIA = [(-30, 60), (0, 90), (30, 60)]
 
 
 def tip(a, b):
-    """a 从正 x 轴逆时针量起，b 是第二杆相对第一杆的角度。"""
+    """a 从正 x 轴逆时针量起，b 为相对角。返回两个有限数值构成的元组或列表。"""
     @@tip
 
 
 def sample(points):
-    """沿关节折线逐段等分，使用满足步长限制的最少段数。接点只保留一次。"""
+    """用满足步长限制的最少段数逐段等分，返回角度元组列表。接点只保留一次。"""
     @@sample
 
 
 def inspect(points):
-    """按顺序返回落在圆内或圆周上的末端采样点编号，从 0 开始。"""
+    """按顺序返回落在圆内或圆周上的末端采样点整数编号列表，从 0 开始。"""
     @@inspect
 
 
-def near(actual, expected):
-    return hypot(actual[0] - expected[0], actual[1] - expected[1]) < 1e-6
-
-
 def main():
-    for name, points in (("直达", DIRECT), ("途经", VIA)):
-        hits = inspect(points)
-        print(name, "命中编号", hits)
-        for i, (a, b) in enumerate(sample(points)):
-            x, y = tip(a, b)
-            print(f"{i:2}  关节 ({a:6.1f}, {b:6.1f})°  末端 ({x:7.2f}, {y:7.2f}) mm")
-    interpolated = sample([(0, 0), (5, 22)])
+    try:
+        for name, points in (("直达", DIRECT), ("途经", VIA)):
+            hits = inspect(points)
+            print(name, "命中编号", hits)
+            for i, (a, b) in enumerate(sample(points)):
+                x, y = tip(a, b)
+                print(f"{i:2}  关节 ({a:6.1f}, {b:6.1f})°  末端 ({x:7.2f}, {y:7.2f}) mm")
+    except Exception as exc:
+        print("回放失败", exc)
     expected = [(0, 0), (5/3, 22/3), (10/3, 44/3), (5, 22)]
+    # 每项依次核对 (函数, 输入元组, 期望值)，遇到错误时给出反例。
     tests = [
-        ("水平伸直", near(tip(0, 0), (200, 0))),
-        ("相对关节角", near(tip(90, -90), (80, 120))),
-        ("步长与插值", len(interpolated) == len(expected)
-         and all(near(p, q) for p, q in zip(interpolated, expected))),
-        ("空路径和重复点", sample([]) == [] and sample([(0, 0)] * 2) == [(0, 0)]),
-        ("接点去重", len(sample(VIA)) == 7 and sample(VIA).count((0, 90)) == 1),
-        ("直达路径", inspect(DIRECT) == [3]),
-        ("途经路径", inspect(VIA) == []),
+        ("水平伸直", [(tip, (0, 0), (200, 0))]),
+        ("相对关节角", [(tip, (90, -90), (80, 120)), (tip, (-90, 90), (80, -120))]),
+        ("步长与插值", [(sample, ([(0, 0), (5, 22)],), expected),
+                    (sample, ([(25, 5), (0, 5)],), [(25, 5), (50/3, 5), (25/3, 5), (0, 5)])]),
+        ("空路径和重复点", [(sample, ([],), []), (sample, ([(0, 0)] * 2,), [(0, 0)]),
+                        (sample, ([(1, -1)],), [(1, -1)])]),
+        ("接点去重", [(sample, (VIA,), [(-30, 60), (-20, 70), (-10, 80), (0, 90),
+                                     (10, 80), (20, 70), (30, 60)])]),
+        ("直达路径", [(inspect, (DIRECT,), [3]), (inspect, ([(0, 60)],), [0])]),
+        ("途经路径", [(inspect, (VIA,), []), (inspect, ([],), []),
+                   (inspect, ([(-30, 60), (0, 60), (30, 60)],), [3])]),
     ]
-    for name, ok in tests:
-        print("通过" if ok else "待完成", name)
+${checker(contracts.robot)}
 
 
 if __name__ == "__main__":
@@ -240,7 +331,7 @@ return hits`
     ]
   });
 
-  const iot = build(`
+  const iot = build(contracts.iot, `
 """运行 python router.py，离线回放已记录的 MQTT 主题。"""
 # 本练习使用非空、短 ASCII 主题名，输入不含空字符。只验证通配符语法。
 RULES = {
@@ -260,12 +351,12 @@ MESSAGES = [
 
 
 def valid(pattern):
-    """判断订阅过滤器是否非空且通配符位置合法。"""
+    """判断订阅过滤器是否非空且通配符位置合法，返回布尔值。"""
     @@valid
 
 
 def match(pattern, topic):
-    """匹配一个合法发布主题。过滤器语法有误时返回 False。"""
+    """匹配一个合法发布主题，返回布尔值。过滤器语法有误时返回 False。"""
     @@match
 
 
@@ -275,26 +366,30 @@ def route(rules, messages):
 
 
 def main():
-    result = route(RULES, MESSAGES)
-    for name in RULES:
-        print(name, result.get(name, []))
+    try:
+        result = route(RULES, MESSAGES)
+        for name in RULES:
+            print(name, result.get(name, []))
+    except Exception as exc:
+        print("回放失败", exc)
+    # 每项依次核对 (函数, 输入元组, 期望值)，遇到错误时给出反例。
     tests = [
-        ("过滤器语法", all(valid(p) for p in ("#", "+", "/", "a/+/#"))
-         and not any(valid(p) for p in ("", "a+", "a/#/b", "a/b#"))),
-        ("单层和空层", match("a/+", "a/") and not match("a/+", "a")
-         and not match("a/+", "a/b/c")),
-        ("父层匹配", match("a/#", "a") and match("a/#", "a/b/c")),
-        ("系统主题", match("$SYS/#", "$SYS/count") and not match("#", "$SYS/count")
-         and not match("+/count", "$SYS/count")),
-        ("非法过滤器", not match("a/#/c", "a/b/c")),
-        ("区分大小写", not match("A/+", "a/b")),
-        ("重叠订阅", result == {"温度看板": ["m1", "m2", "m6"],
-                                "A 线归档": ["m1", "m3", "m4"], "运维": ["m5"]}),
-        ("保留独立记录", route({"归档": ["#", "a/+"], "其他": []},
-         [("1", "a/b", "7"), ("2", "a/b", "7")]) == {"归档": ["1", "2"], "其他": []}),
+        ("过滤器语法", [(valid, (p,), True) for p in ("#", "+", "/", "a/+/#")]
+                     + [(valid, (p,), False) for p in ("", "a+", "a/#/b", "a/b#")]),
+        ("单层和空层", [(match, ("a/+", "a/"), True), (match, ("a/+", "a"), False),
+                    (match, ("a/+", "a/b/c"), False), (match, ("+/+/temp", "line0/unit/temp"), True)]),
+        ("父层匹配", [(match, ("a/#", "a"), True), (match, ("a/#", "a/b/c"), True)]),
+        ("系统主题", [(match, ("$SYS/#", "$SYS/count"), True), (match, ("#", "$SYS/count"), False),
+                   (match, ("+/count", "$SYS/count"), False)]),
+        ("非法过滤器", [(match, ("a/#/c", "a/b/c"), False), (match, ("", "a"), False),
+                    (match, ("a/+/c", "a/b/c"), True)]),
+        ("区分大小写", [(match, ("A/+", "a/b"), False), (match, ("A/+", "A/b"), True)]),
+        ("重叠订阅", [(route, (RULES, MESSAGES), {"温度看板": ["m1", "m2", "m6"],
+                         "A 线归档": ["m1", "m3", "m4"], "运维": ["m5"]})]),
+        ("保留独立记录", [(route, ({"归档": ["#", "a/+"], "其他": []},
+                         [("1", "a/b", "7"), ("2", "a/b", "7")]), {"归档": ["1", "2"], "其他": []})]),
     ]
-    for name, ok in tests:
-        print("通过" if ok else "待完成", name)
+${checker(contracts.iot)}
 
 
 if __name__ == "__main__":

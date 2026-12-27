@@ -6,7 +6,8 @@ function moduleLessons(id){return topicOf(id)?.lessons||courses[id]}
 function moduleName(id){return topicOf(id)?.title||routes[id].name}
 function readPath(id,n){return (topicOf(id)?'study/':'lesson/')+id+'/'+n}
 function firstLesson(t){return Math.max(0,t.lessons.findIndex((c,i)=>!state.done[t.id+'/'+i]))}
-function topicNext(t){return progress(t.id)<t.lessons.length?readPath(t.id,firstLesson(t)):state.topicPass[t.id]?'practice/'+t.id:'workshop/'+t.id}
+function topicHistorical(t){return !!state.topicPass[t.id]&&t.currentPass?.(state.topicDraft[t.id])===false}
+function topicNext(t){return progress(t.id)<t.lessons.length?readPath(t.id,firstLesson(t)):state.topicPass[t.id]&&!topicHistorical(t)?'practice/'+t.id:'workshop/'+t.id}
 function topicInfo(t){
  const read=t.lessons.reduce((n,c)=>n+c.minutes,0),p=progress(t.id);
  return [read,p,!!state.topicPass[t.id],p===3?'复习课程':p?'继续学习':'开始学习'];
@@ -30,10 +31,11 @@ function topicLinks(list=topicList(),lab=false){
  const aside=`<div class="home-tools"><a class="link" href="#library">${icon('book',16)}资料库</a><a class="link" href="#topics">全部专题 ${icon('chev',15)}</a></div>`;
  return heading(lab?'专题实验':'工程专题',aside,lab?'flask':'chart')+`<div class="module-strip">${list.map(t=>{
   const [,p,passed]=topicInfo(t);
-  return `<a href="#${lab?'workshop/'+t.id:readPath(t.id,firstLesson(t))}" class="panel" style="--tone:${topicTint(t)}">${scopeDrawing(t)}<div><b>${lab?t.labTitle:t.title}</b><small>${lab?t.minutes+' 分钟':p+'/3 节课'}　·　${passed?'实验已通过':state.topicDraft[t.id]?'实验进行中':lab?'开始实验':'配套实验'}</small></div>${icon('chev',16)}</a>`
+  return `<a href="#${lab?'workshop/'+t.id:readPath(t.id,firstLesson(t))}" class="panel" style="--tone:${topicTint(t)}">${scopeDrawing(t)}<div><b>${lab?t.labTitle:t.title}</b><small>${lab?t.minutes+' 分钟':p+'/3 节课'}　·　${passed?(topicHistorical(t)?'曾通过 · 待重验':'实验已通过'):state.topicDraft[t.id]?'实验进行中':lab?'开始实验':'配套实验'}</small></div>${icon('chev',16)}</a>`
  }).join('')}</div>`;
 }
 function topicCatalog(changes=false){
+ const papers=readingCatalog();
  frame(`${changes?crumbs([['home','学习首页'],[null,'版本记录']]):''}<div class="page-title"><div><h1>${changes?'工栈 ForgeLab 4.0':'工程专题课'}</h1><p>${changes?'新增 18 节课、36 道题、6 个实验、6 道 Python 纠错题和可收藏的资料库。旧版备份可以继续导入。':'从一个工程问题出发，学完三节短课，在浏览器里做实验、修代码。每门课都可以独立学习。'}</p></div>
  <div class="actions">${changes?link('updates/3','回顾 3.0',null,'secondary sm'):''}${link('library','资料库','book','secondary')}</div></div>
  <div class="module-cards">${topicList().filter(t=>!changes||!['aicoach','aiml'].includes(t.id)).map(t=>{
@@ -42,42 +44,43 @@ function topicCatalog(changes=false){
   <div class="unit-body"><div class="unit-over"><a href="#path/${t.track}">${routes[t.track].name}</a><span>课程 ${read} 分钟　·　实验 ${t.minutes} 分钟</span></div>
   <h2><a href="#${go}">${t.title}</a></h2><p>${t.brief}</p>
   <div class="unit-skills">${t.skills.map(s=>`<span>${s}</span>`).join('')}</div>
-  <div class="unit-status"><span>课程 ${p}/3</span>${progressBar(p,3)}<a href="#library/${id}">${t.sources.length} 份资料 ${icon('chev',14)}</a></div>
-  <div class="unit-go">${link(go,start,'book','secondary sm')}${link('workshop/'+id,done?'回看实验':state.topicDraft[id]?'继续实验':'进入实验',done?'check':'flask','primary sm')}</div><a class="unit-fix" href="#fix/${id}">${icon(state.repairs[id]?.passed?'check':'code',16)}${state.repairs[id]?.passed?'纠错通过':'Python 纠错'} · ${repairCase(id).title} ${icon('chev',15)}</a></div></section>`
+  <div class="unit-status"><span>课程 ${p}/3</span>${progressBar(p,3)}<a href="#library/${id}">${papers.filter(s=>s.id===id).length} 份资料 ${icon('chev',14)}</a></div>
+  <div class="unit-go">${link(go,start,'book','secondary sm')}${link('workshop/'+id,done?(topicHistorical(t)?'重新验收':'回看实验'):state.topicDraft[id]?'继续实验':'进入实验',done?'check':'flask','primary sm')}</div><a class="unit-fix" href="#fix/${id}">${icon(state.repairs[id]?.passed?'check':'code',16)}${state.repairs[id]?.passed?'纠错通过':'Python 纠错'} · ${repairCase(id).title} ${icon('chev',15)}</a></div></section>`
  }).join('')}</div>`,'topic-page');
 }
 function workshop(id){
- const t=topicOf(id),status=()=>state.topicPass[id]?label('已通过验收'):'';
+ const t=topicOf(id),status=()=>state.topicPass[id]?(topicHistorical(t)?'<span class="tag">历史已通过 · 当前待验收</span>':label('已通过验收')):'';
  track('workshop/'+id);
  frame(`${crumbs([['labs','虚拟实验室'],['topics','专题课'],[null,t.title]])}<div class="page-title"><div><h1>${t.labTitle}</h1><p>${t.brief}</p></div>
  <div class="actions"><span id="labStamp">${status()}</span>${repairButton(id)}${link(readPath(id,firstLesson(t)),'配套课程','book','secondary sm')}</div></div>
- ${askStrip(3)}<div class="instrument"></div><div class="unit-recap panel"><div><b>实验记录</b><p id="experimentNote">${escapeText(state.topicPass[id]||'完成全部挑战后，验收结果将保存在本浏览器，计入「我的学习」。')}</p></div><div class="actions">${link('portfolio/'+t.track,'整理作品','note','secondary sm')}${link('practice/'+id,'专题练习','aim','secondary sm')}</div></div>
+ ${askStrip(3)}<div class="instrument"></div><div class="unit-recap panel"><div><b>实验记录</b><p id="experimentNote">${escapeText(state.topicPass[id]||'完成全部挑战后，验收结果将保存在本浏览器，计入「我的学习」。')}</p></div><div class="actions">${link('portfolio/'+t.track+'/route','整理作品','note','secondary sm')}${link('practice/'+id,'专题练习','aim','secondary sm')}</div></div>
  ${heading('回看知识点',`<a class="link" href="#library/${id}">查阅资料 ${icon('chev',16)}</a>`)}<div class="panel workshop-list">${lessonList(id)}</div>`,'workshop-page');
  cleanup=t.mount($('.instrument',app),state.topicDraft[id]||null,d=>{
   state.topicDraft[id]=d;
+  const first=!state.topicPass[id];
   if(d.done&&d.summary){
-   const first=!state.topicPass[id];
    state.topicPass[id]=d.summary;
-   $('#labStamp').innerHTML=status();$('#experimentNote').textContent=d.summary;
-   if(first)toast('专题实验已通过，结果已保存');
+   $('#experimentNote').textContent=d.summary;
   }
-  persist();
+  $('#labStamp').innerHTML=status();
+  const saved=persist();
+  if(first&&d.done&&d.summary)toast(saved&&!memoryOnly?'专题实验已通过，结果已保存':'专题实验已通过，仅当前页有效，请导出备份');
  })||null;
 }
 function topicReport(track){
  return topicList().filter(t=>t.track===track).map(t=>`\n\n## ${t.title}\n\n`+t.lessons.map((c,i)=>{
   const key=t.id+'/'+i;
   return `- [${state.done[key]?'x':' '}] ${c.title}${state.advanced[key]?' · 进阶通过':''}${state.lessonNotes[key]?'\n\n'+state.lessonNotes[key]+'\n':''}`
- }).join('\n')+`\n\n${t.labTitle} · ${state.topicPass[t.id]||'待验收'}\n\nPython 纠错 · ${repairCase(t.id).title} · ${state.repairs[t.id]?.passed?'已通过 4 组测试':'待测试'}`).join('');
+ }).join('\n')+`\n\n${t.labTitle} · ${topicHistorical(t)?'历史通过记录，当前配置待验收。':''}${state.topicPass[t.id]||'待验收'}\n\nPython 纠错 · ${repairCase(t.id).title} · ${state.repairs[t.id]?.passed?'已通过 4 组测试':state.repairs[t.id]?.needsRetest?'旧版通过，待复测':'待测试'}`).join('');
 }
 
 
 function readingList(){
  const notes={
-  embedded:['找到 setup 和 loop，追踪第一次点亮与熄灭各经过了哪条指令。','比较 currentMillis 和 previousMillis 的差值，想想为什么等待时仍然可以读取按键。','对照占空比不同的矩形波，找出每个周期内为高电平的时间。','读 Parameters，确认写入值的范围和支持 PWM 的引脚。'],
-  industrial:['查找质量码和画面覆盖层，思考传感器失联时应怎样显示上一次的读数。','对照报警的条件与状态，区分一次报警事件和连续越限的多个采样点。','查找 Deadband，比较设定点附近的波动在有无死区时会触发多少次报警。','查阅事件时间和筛选配置，把实验日志对应到历史报警记录。'],
-  robot:['从第 2 页的平面机械臂图开始，标出基座、肘部、末端，把两段位移相加。','','先看零位和关节变量的定义，再比较多关节变换与课程中平面二连杆的写法。','看工作空间和任务空间的示意图，区分位置可达与指定姿态可达。'],
-  iot:['读 Topics and Subscriptions，用课程里的三层主题逐一验证发布、订阅和通配符的关系。','定位 §4.7，检查单层、多层通配符及系统主题的特殊匹配规则。','','']
+  embedded:['找到 setup 和 loop，追踪点亮、熄灭的指令。对照课程的常亮版本，标出循环里去掉的操作。','比较 currentMillis 和 previousMillis 的差值，想想为什么等待时仍然可以读取按键。','对照占空比不同的矩形波，找出每个周期内为高电平的时间。','读 Parameters，核对 value 的默认范围。引脚另查对应板卡的引脚表，频率需要单独确认。'],
+  industrial:['查找质量码和画面覆盖层，思考传感器失联时应怎样显示上一次的读数。','对照报警的条件与状态，区分一次报警事件和连续越限的多个采样点。','查 Deadband 和 Inclusive，比较边界与恢复条件。实验单次达标即切换，项目另加连续两次命中。','查阅事件时间和筛选配置，把实验日志对应到历史报警记录。'],
+  robot:['从第 2 页的平面机械臂图开始，标出基座、肘部、末端，把两段位移相加。','','进阶选读。先找零位图和关节角，观察转动近端关节时远端如何跟随。矩阵指数推导可留到学过线性代数后再看。','看工作空间和任务空间的示意图，区分位置可达与指定姿态可达。'],
+  iot:['读 Topics and Subscriptions，先区分发布端和订阅端，再分别用三层和四层主题验证通配符。','读 §4.7.1 的分隔符与通配符，试试相邻斜杠产生的空层。再读 §4.7.2，检查以 $ 开头的主题。','','']
  };
  const entries=topicList().flatMap(t=>t.sources.map((s,i)=>({...s,id:t.id,key:t.id+'/'+i,track:t.track,related:t.lessons.flatMap((c,n)=>c.refs.includes(i)?[n]:[])})));
  for(const id of ids)courses[id].forEach((c,n)=>{
@@ -90,64 +93,87 @@ function readingList(){
 function topicSearch(){
  return [['topics','工程专题课','专题课','车载 追溯 采样 控制'],['library','工程资料库','资料','手册 文档 收藏 教材'],
  ...topicList().flatMap(t=>[[`fix/${t.id}`,repairCase(t.id).title,'Python 纠错',t.title+' '+repairCase(t.id).task],[`workshop/${t.id}`,t.labTitle,'专题实验',t.title+' '+t.skills.join(' ')+' '+t.brief],...t.lessons.map((c,n)=>[readPath(t.id,n),c.title,t.title,c.intro+' '+c.sections.map(s=>s.heading+' '+s.text+' '+(s.code||'')).join(' ')])]),
- ...readingList().map(s=>['library/'+s.key,s.name,'资料',s.guide+' '+moduleName(s.id)])];
+ ...readingCatalog().map(s=>['library/'+s.key,s.name,'资料',readingDesk.keywords(s)])];
 }
 function pinMarkup(s){
  const pinned=state.readingPins.includes(s.key);
  return `<button type="button" class="bookmark ${pinned?'on':''}" aria-pressed="${pinned}" aria-label="收藏资料 ${escapeText(s.name)}" title="${pinned?'取消收藏':'收藏资料'}" data-act="sourcepin" data-id="${s.key}">${icon('bookmark',17)}</button>`
 }
 function sourceBlock(s,full=true){
- const t=topicOf(s.id);
- return `<section class="paper ${full?'panel':''}">${full?`<div class="paper-origin">${moduleName(s.id)}　/　${new URL(s.url).host.replace(/^www\./,'')}</div>`:''}
+ const desk=readingDesk,[href,lab]=desk.destination(s);
+ const check=s.check||desk.checks[s.key];
+ return `<section class="paper ${full?'panel':''}">${full?`<div class="paper-origin">${desk.label(s)}　/　${new URL(s.url).host.replace(/^www\./,'')}</div>`:''}
  <div class="paper-top"><a target="_blank" rel="noopener noreferrer" href="${escapeText(s.url)}">${escapeText(s.name)} <span aria-hidden="true">↗</span></a>${pinMarkup(s)}</div>
+ ${full&&s.first?`<a class="link reading-prerequisite" href="#library/${s.first.key}">先读 · ${escapeText(s.first.name)} ${icon('chev',14)}</a>`:''}
  <p>${escapeText(s.guide)}</p>
+ ${check?`<details class="reading-task"><summary>试一试 · ${escapeText(check[0])}</summary><div>${escapeText(check[1])}</div></details>`:''}
  ${full?`<div class="paper-lessons">${s.related.map(n=>`<a class="link" href="#${readPath(s.id,n)}">${icon('book',15)}${moduleLessons(s.id)[n].title}</a>`).join('')}
- <a class="link" href="#${t?'workshop':'lab'}/${s.id}">${icon('flask',15)}${t?t.labTitle:routes[s.id].lab}</a></div>`:''}</section>`
+ <a class="link" href="#${href}">${icon(s.id==='docs'?'note':'flask',15)}${lab}</a></div>`:''}</section>`
 }
 function guidedRefs(t,n){
- const entries=readingList().filter(s=>s.id===t.id&&s.related.includes(n));
- return `<details class="guide-box"><summary>${icon('book',17)}原文导读 · ${entries.length} 份资料</summary>${entries.map(s=>sourceBlock(s,false)).join('')}<a class="link" href="#library/${t.id}">本专题全部资料 ${icon('chev',15)}</a></details>`
+ const base=ids.includes(t.id),rows=readingCatalog();
+ const entries=rows.filter(s=>s.id===t.id&&s.related.includes(n));
+ const refs=entries.filter(s=>base||s.key.startsWith(t.id+'/'));
+ const extra=entries.filter(s=>!refs.includes(s));
+ // Two course handbooks also serve as prerequisites on the foundation tracks.
+ const first=entries.find(s=>s.first)?.first;
+ const prep=first?rows.find(s=>s.key===first.key):null;
+ return `<details class="guide-box"><summary>${icon('book',17)}原文导读 · ${refs.length+(prep?1:0)} 份资料</summary>
+ ${prep?`<p class="reading-first">${first.text}</p>${sourceBlock(prep,false)}`:''}
+ ${refs.map(s=>sourceBlock(s,false)).join('')}
+ ${extra.map(s=>`<a class="link reading-more" href="#library/${s.key}">延伸阅读 · ${escapeText(s.name)} ${icon('chev',15)}</a>`).join('')}
+ <a class="link" href="#library/${t.id}">${base?'本方向基础资料':'本专题全部资料'} ${icon('chev',15)}</a></details>`
 }
 function toggleSource(b,id){
- const s=readingList().find(x=>x.key===id);
+ const s=readingCatalog().find(x=>x.key===id);
  if(!s)return;
  const remove=state.readingPins.includes(id);
  if(remove)state.readingPins=state.readingPins.filter(x=>x!==id);else state.readingPins.push(id);
  persist();b.outerHTML=pinMarkup(s);
- if($('#readerResults'))$('#readerSearch').dispatchEvent(new Event('input'));
- else $('[data-act="sourcepin"][data-id="'+id+'"]')?.focus({preventScroll:true});
+ const saved=$('[data-papers="saved"]');
+ if(saved){
+  saved.textContent='已收藏 · '+state.readingPins.length;
+  if(remove&&saved.getAttribute('aria-pressed')==='true'){
+   $('#readerSearch').dispatchEvent(new Event('input'));
+   saved.focus({preventScroll:true});
+   toast('已取消收藏');return;
+  }
+ }
+ $('[data-act="sourcepin"][data-id="'+id+'"]')?.focus({preventScroll:true});
  toast(remove?'已取消收藏':'已收藏到资料库');
 }
 function readingRoom(start,number){
- const all=readingList(),topics=topicList();
- const opts=[['all','全部资料'],['basic','基础路线'],...topics.map(t=>[t.id,t.title]),['saved','已收藏']];
- let filter=opts.some(o=>o[0]===start)?start:'all';
+ const all=readingCatalog(),desk=readingDesk;
+ const groups=[['all','全部'],['basic','基础路线'],['topics','专题课'],['work','实训与文档'],['saved','已收藏']];
  const hit=all.find(s=>s.key===start+'/'+number);
- frame(`<div class="page-title"><div><h1>工程资料库</h1><p>共 ${all.length} 份资料。点标题打开原文，按导读找到相关段落，或回到课内做实验。</p></div>${link('topics','浏览专题','layers','secondary')}</div>
- <div class="reader-filters"><div class="searchbox">${icon('search',20)}<input id="readerSearch" type="search" placeholder="搜索关键词、机构或实验，如「复检」「UCLA」" aria-label="搜索资料"></div>
- <div class="presets">${opts.map(([f,name])=>`<button data-papers="${f}">${name}</button>`).join('')}</div></div>
- <div id="readerCount" role="status"></div><div id="readerResults"></div>`,'library-page');
- const input=$('#readerSearch');
- if(hit)input.value=hit.name;
+ const initial=hit||all.find(s=>s.id===start);
+ let exact=hit?.key,group=initial?desk.section(initial):groups.some(([key])=>key===start)?start:'all';
+ frame(`<div class="page-title"><div><h1>工程资料库</h1><p>${all.length} 份原文与中文导读。点标题查原文，想好答案后展开「试一试」核对。</p></div><div class="actions">${link('guide','现场问答','help','secondary')}${link('topics','浏览专题','layers','secondary')}</div></div>
+ <div class="reader-filters">
+ <div class="reader-inputs"><div class="searchbox">${icon('search',20)}<input id="readerSearch" type="search" maxlength="100" placeholder="搜索关键词或机构，如「复检」「UCLA」" aria-label="搜索资料"></div>
+ <select id="readerGroup" aria-label="按课程或用途筛选"></select></div>
+ <div class="presets" role="group" aria-label="资料分类">${groups.map(([key,name])=>`<button type="button" data-papers="${key}">${name}</button>`).join('')}</div></div>
+ <div class="reader-summary"><span id="readerCount" role="status"></span><button class="link" id="readerReset" type="button">清除筛选</button></div><div id="readerResults"></div>`,'library-page');
+ const input=$('#readerSearch'),select=$('#readerGroup'),reset=$('#readerReset');
+ function options(id=''){
+  const items=new Map();
+  for(const s of all)if(group==='all'||group==='saved'||group===desk.section(s))items.set(s.id,desk.label(s));
+  select.innerHTML='<option value="">全部课程与用途</option>'+Array.from(items,([key,label])=>`<option value="${key}">${escapeText(label)}</option>`).join('');
+  select.value=id;
+ }
  function show(){
-  const words=input.value.trim().toLowerCase().split(/\s+/);
   $$('[data-papers]').forEach(b=>{
-   b.setAttribute('aria-pressed',filter===b.dataset.papers);
+   b.setAttribute('aria-pressed',group===b.dataset.papers);
    if(b.dataset.papers==='saved')b.textContent='已收藏 · '+state.readingPins.length;
   });
-  const results=all.filter(s=>{
-   if(filter==='saved'?!state.readingPins.includes(s.key):filter==='basic'?!ids.includes(s.id):filter!=='all'&&s.id!==filter)return false;
-   const t=topicOf(s.id);
-   const hay=[s.name,s.guide,s.url,moduleName(s.id),routes[s.track].name,t?.labTitle||routes[s.track].lab,...(t?.skills||[]),...s.related.map(i=>moduleLessons(s.id)[i].title)].join(' ').toLowerCase();
-   return words.every(k=>hay.includes(k));
-  });
-  $('#readerCount').textContent=`${results.length} 份资料`;
-  $('#readerResults').innerHTML=results.map(s=>sourceBlock(s)).join('')||`<p class="muted">${filter==='saved'&&!state.readingPins.length?'点击资料标题旁的书签，就能在这里找回它。':'没有匹配的资料，试试缩短关键词。'}</p>`;
-  if(input.value||filter!=='all'){
-   const clear=document.createElement('button');clear.className='link';clear.textContent='清除筛选';clear.onclick=()=>{filter='all';input.value='';show();input.focus()};$('#readerCount').append(clear);
-  }
+  const results=desk.find(all,group,select.value,input.value,state.readingPins,exact);
+  $('#readerCount').textContent=exact?'已定位到 1 份资料':results.length+' 份资料';
+  reset.hidden=!(exact||group!=='all'||select.value||input.value);
+  $('#readerResults').innerHTML=results.map(s=>sourceBlock(s)).join('')||`<p class="muted">${group==='saved'&&!state.readingPins.length?'点击资料标题旁的书签，就能在这里找回它。':'没有匹配的资料。试试缩短关键词，或清除筛选。'}</p>`;
  }
- input.oninput=show;
- $$('[data-papers]').forEach(b=>b.onclick=()=>{filter=b.dataset.papers;if(hit&&input.value===hit.name)input.value='';show()});show();
+ input.oninput=()=>{if(exact){group='all';options()}exact=null;show()};
+ select.onchange=()=>{exact=null;show()};
+ $$('[data-papers]').forEach(b=>b.onclick=()=>{exact=null;group=b.dataset.papers;options();show()});
+ reset.onclick=()=>{group='all';exact=null;input.value='';options();show();input.focus()};
+ options(initial?.id);show();
 }
-

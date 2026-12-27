@@ -1,0 +1,84 @@
+.tr-page { max-width:1100px }
+.tr-card,.tr-invite,.tr-plan,.tr-menu,.tr-row,.tr-row>div,.tr-meta,.tr-meta span,.tr-input,.tr-line,.tr-help,.tr-card b,.tr-log li {
+ display:flex; align-items:center; justify-content:space-between; gap:12px }
+.tr-card,.tr-invite,.tr-plan,.tr-menu,.tr-help,.tr-log li,.tr-practice .actions { flex-wrap:wrap }
+.tr-card,.tr-plan,.tr-empty { margin:18px 0; padding:clamp(17px,2.4vw,28px) }
+.tr-card b,.tr-meta span { justify-content:flex-start; gap:8px }
+.tr-card b .ico { color:var(--accent) }
+.tr-card .actions,.tr-plan .actions { margin:0; flex-wrap:wrap; gap:8px }
+.tr-card p,.tr-plan p,.tr-page .tr-how p,.tr-side p,.tr-log li { margin-top:7px; font-size:.9rem }
+.article .tr-invite { margin-top:19px; padding:18px 20px; border:1px solid var(--border); border-radius:12px; background:#141518 }
+.article .tr-invite p { color:#b6bdc6; font-size:.92rem; margin:5px 0 0; line-height:1.65 }
+.tr-plan>div { flex:1 1 270px; max-width:440px }
+.tr-plan h2 { margin-bottom:12px; font-size:1.88rem; color:var(--accent) }
+.tr-how { margin-block:12px 24px; font-size:.92rem }
+.tr-how summary { color:#ced6e1; cursor:pointer }
+.tr-menu { margin:28px 0 12px }
+.tr-menu select { cursor:pointer; padding:10px 34px 10px 13px; max-width:100%; background:var(--panel); border:1px solid #454c54; border-radius:10px; font:inherit; font-size:.93rem }
+.tr-menu .presets { margin:0; flex-wrap:wrap }
+.tr-menu .presets button { min-height:41px }
+#tr-count { color:var(--muted); font-size:.85rem; margin:12px 0 }
+.tr-items { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.tr-row { align-items:stretch; flex-direction:column; padding:18px 20px; border:1px solid var(--border); border-radius:13px; background:var(--panel) }
+.tr-name { flex:auto; display:flex; flex-direction:column; gap:9px }
+.tr-row small { font-size:.87rem; color:var(--tone) }
+.tr-row .ico { margin-right:3px }
+.tr-row b { font-size:1.06rem; font-weight:590 }
+.tr-name:hover b { text-decoration:underline; text-underline-offset:5px }
+.tr-row span { font-size:.9rem; color:var(--muted) }
+.tr-row .tr-attn { color:#f8c694 }
+.tr-practice { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr); align-items:start; gap:20px }
+.tr-practice>.panel { min-width:0; padding:clamp(18px,2.4vw,32px); scroll-margin-top:105px }
+.tr-practice .actions { margin-top:18px; gap:10px }
+.tr-meta { color:var(--tone); font-size:.91rem }
+.tr-problem h1 { font-size:clamp(1.4rem,2.2vw,1.94rem); line-height:1.5; margin:20px 0 14px }
+.tr-problem>p { color:#c9cfd7; overflow-wrap:anywhere }
+.tr-problem pre { padding:17px; margin-top:16px; background-color:#101216; border:1px solid var(--border); border-radius:10px; font-size:.94rem; line-height:1.82; color:#e0eefa; overflow:auto; max-height:20em }
+.tr-problem h2 { margin:22px 0 14px; font-size:1.14rem; line-height:1.6 }
+.tr-side h2 { font-size:1.22rem; margin:8px 0 0 }
+.tr-side h3 { font-size:1.06rem }
+.tr-log { margin-top:22px; border-top:1px solid var(--border); padding-top:20px }
+.tr-log ul { padding:0; list-style:none; margin:12px 0 0 }
+.tr-log li { color:#b6bfca; margin-top:8px; padding-top:6px }
+.tr-log b { font-weight:550; color:#e1e5e9; font-size:.84rem }
+.tr-line { gap:8px }
+.tr-input { min-width:0; flex:auto; border-radius:9px; background:#111316; border:1px solid #484e56; padding-right:12px; color:#cad0d6 }
+.tr-input:focus-within { outline:2px solid var(--tone); outline-offset:2px }
+.tr-input input { background:transparent; flex:1; min-width:0; padding:12px 0 12px 14px; width:100%; border:0; font-size:1.12rem; line-height:1.36; color:#fff; outline:none }
+.tr-input span { font-size:.91rem; white-space:nowrap }
+#tr-sign { height:48px; width:44px; flex:none; background:#262931; border:1px solid #484e56; border-radius:9px; font-size:1.26rem }
+#tr-sign:hover { border-color:var(--tone) }
+#tr-format { display:block; margin-top:12px; font-size:.85rem }
+#tr-error:not(:empty) { color:#ffc893; margin-top:12px; font-size:.95rem }
+.tr-help { margin-top:15px; font-size:.93rem }
+.tr-help button { min-height:42px }
+#tr-show { color:#c2c9d2 }
+#tr-tip,.tr-result { background:#242933; padding:14px 17px; margin-top:12px; border-radius:10px; font-size:.97rem; color:#e2e7f0; overflow-wrap:anywhere }
+#tr-tip[hidden] { display:none }
+.tr-result { scroll-margin-block:130px }
+.tr-result b { font-size:.92rem; color:#b6c4d7 }
+.tr-result strong { display:block; font:600 1.4rem var(--mono); margin-top:8px }
+.tr-result.tr-ok { background:#202d22 }
+.tr-ok b,.tr-ok strong { color:#beef95 }
+.tr-result p { margin-top:9px; color:#dae1e6 }
+.tr-result p+p { color:#afb9c5; font-size:.9rem }
+@media(max-width:835px){
+ .tr-practice { grid-template-columns:minmax(0,1fr) }
+ .tr-items { grid-template-columns:minmax(0,1fr) }
+ .tr-menu { align-items:stretch }
+ .tr-menu .presets { gap:6px }
+ .tr-menu .presets button { padding:7px 10px; font-size:.85rem }
+ .tr-problem pre { font-size:.87rem; padding:12px }
+}
+@media(max-width:530px){
+ .tr-line { flex-wrap:wrap }
+ .tr-line .tr-input { flex:1 1 50% }
+ .tr-line .btn { width:100%; margin-top:4px; min-height:46px }
+ .tr-meta { align-items:flex-start }
+ .tr-card .actions,.tr-practice .actions { flex-wrap:wrap }
+ .tr-page .actions .btn { min-width:fit-content; flex:auto }
+ .tr-card .actions { width:100% }
+ .tr-card .btn { flex:1 1 auto }
+ .tr-menu .presets { flex:1 1 100% }
+ .tr-menu select { width:100% }
+}

@@ -25,7 +25,7 @@ function roundTrip() {
   const before = copy(ctx.state);
   backup = null;
   ctx.outputBackup();
-  assert.equal(JSON.parse(backup).version, 5);
+  assert.equal(JSON.parse(backup).version, 6);
   ctx.state = ctx.parseBackup(backup);
   assert.deepEqual(copy(ctx.state), before);
 }
@@ -47,13 +47,14 @@ const v3 = {
   quizDrafts:{'iot/1/0':1}, session:{batch:['iot/1/0','iot/2/0'], index:1, direction:'iot',
     kind:'basic', answered:{'iot/1/0':false}, solved:[]}
 };
-for (const [version,data] of [[2,v2],[3,v3],[4,{...v3,topicPass:{can:'既有实验记录'}}]]) {
+for (const [version,data] of [[2,v2],[3,v3],[4,{...v3,topicPass:{can:'既有实验记录'}}],[5,{...v3,topicPass:{can:'既有实验记录'},lessonNotes:{...v3.lessonNotes,'aicoach/2':'保留审查记录'}}]]) {
   ctx.state=restore(data,version);
   for(const [k,v] of Object.entries(data)) assert.deepEqual(copy(ctx.state[k]),v,`V${version} ${k}`);
   for(const k of ['readingPins','topicDraft',...(version<4?['topicPass']:[])]) assert.equal(Object.keys(ctx.state[k]).length,0);
   roundTrip();
 }
 assert.throws(()=>restore(v2,1));
+assert.throws(()=>restore(v3,7));
 assert.throws(()=>restore({...v2,attempts:null}));
 
 // Build an independent reverse index from the source URLs in every lesson.
@@ -115,7 +116,19 @@ for (const topic of topics) {
     roundTrip();
     assert.equal(ctx.describeLoc(ctx.state.last),lesson.title);
   });
-  ctx.state.topicPass[id]=`完成 ${topic.labTitle}`;
+  if(id==='pi'||id==='mes'){
+    // 用可重新计算的两组控制参数和已知正确的三条 SQL 验证跨版本恢复。
+    const fixture=id==='pi'
+      ?{best:[{kp:.2,ki:.05,guard:false},{kp:2.6,ki:.4,guard:true}]}
+      :{queries:topic.tasks.map(t=>t[4]),solved:[true,true,true]};
+    const draft=topic.clean(fixture);
+    assert.equal(draft.done,true);
+    ctx.state.topicDraft[id]=draft;
+    ctx.state.topicPass[id]=draft.summary;
+    const stale=copy(ctx.state);
+    stale.topicDraft[id]=id==='pi'?{best:[{},fixture.best[1]]}:{queries:['','',''],solved:[true,true,true]};
+    assert.equal(restore(stale).topicPass[id],undefined);
+  }else ctx.state.topicPass[id]=`完成 ${topic.labTitle}`;
   ctx.recordVisit('workshop/'+id);
   ctx.recordVisit('workshop/'+id);
   roundTrip();
@@ -222,5 +235,5 @@ const clipped=restore({...mixed,session:{batch,index:1,answered:{[batch[0]]:true
   solved:[batch[2],'unknown'],direction:'unknown',kind:'other'}}).session;
 assert.deepEqual(copy(clipped),{batch,index:1,answered:{[batch[0]]:true},solved:[batch[0]],direction:'all',kind:'both'});
 assert.deepEqual(copy(restore(dirty)),{...mixed,last:''});
-console.log(`通过 · V2 / V3 / V4 → V5 混合备份 · ${topics.length} 个专题 · ${batch.length} 题逐题恢复 · ${sources.length} 份资料去重、导读和收藏 · 无效键过滤`);
+console.log(`通过 · V2 / V3 / V4 / V5 → V6 混合备份 · ${topics.length} 个专题 · ${batch.length} 题逐题恢复 · ${sources.length} 份资料去重、导读和收藏 · 无效键过滤`);
 

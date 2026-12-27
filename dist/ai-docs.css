@@ -69,3 +69,26 @@
  .aid .ad-toolbar .ad-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  .aid .ad-toolbar [data-doc=export]{grid-column:1/-1;grid-row:2}
 }
+
+.aid .ad-previous,.aid .ad-retest{padding:11px 14px;border-radius:9px;border:1px solid #584834;background:#292318;color:#f5cf99;font-size:.87rem;line-height:1.65}
+.aid .ad-retest{margin:0 0 16px}
+.aid .ad-previous p{margin-top:8px;color:#dbd4c9;white-space:pre-wrap}
+.aid .ad-previous pre,#auditOriginal pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto}
+.aid [data-previous]:empty,.aid .ad-retest:empty{display:none}
+.aid [data-field$=".result"]:disabled{opacity:.78;cursor:not-allowed}
+.aid .ad-confirm input{flex:none}
+#auditExtraMark{font:600 .85rem var(--mono);white-space:nowrap;color:var(--accent)}
+#auditExtra .audit-data{margin-top:10px}
+#auditOriginal summary,#auditExtra summary{line-height:1.65}
+.audit-layout .actions:has([data-op="confirm"]){flex-wrap:wrap}
+.audit-layout #auditReady{display:block;margin:8px 0;line-height:1.6}
+
+.ai-brief-setup [hidden]{display:none!important}
+.ai-brief-setup .ai-scope{font-size:.89rem;color:#d6e3c7;line-height:1.65;background:#20281d;border-radius:9px;padding:10px 13px;margin:10px 0;overflow-wrap:anywhere}
+.ai-brief-setup .ai-checkbox input{flex:none}
+
+.aid .ad-script{padding:11px 14px;border:1px solid var(--ad-line);border-radius:10px;background:#151a1b}
+.aid .ad-script > summary{color:var(--accent);font-size:.9rem}
+.aid .ad-script p{margin-top:8px}
+.aid .ad-script textarea{margin:10px 0;display:block;width:100%;max-width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--ad-line);background:var(--ad-soft);color:var(--fg);font:14px/1.6 var(--mono);overflow-wrap:anywhere}
+.aid .ad-script[hidden]{display:none}
