@@ -47,5 +47,29 @@ assert.throws(()=>b.harness('bad',[['1']]));
 assert.throws(()=>b.read([[1]],{output:'partial'}));
 assert.equal(b.measure('robot',['0','0'],{actual:[200.001,0]}).pass,false);
 assert.equal(b.measure('industrial',['0','1','80'],{actual:[false,1],pass:true}).pass,false);
+// 相邻输入在阈值的两侧，预览、Python 执行及导出必须能区分它们。
+const edge=[
+ [['0','1','79.999999999'],'update(False, 1, 79.999999999)',[false,0]],
+ [['0','1','80'],'update(False, 1, 80)',[true,0]],
+ [['1','1','75.000000001'],'update(True, 1, 75.000000001)',[true,0]],
+ [['1','1','７５'],'update(True, 1, 75)',[false,0]]
+];
+const edgeRows=edge.map(row=>row[0]);
+const edgeRuns=execute('industrial',ctx.projectSource('industrial').solution,edgeRows);
+ctx.state.bench.industrial=b.draft('industrial',{cases:edgeRows,runs:edgeRuns,fields:edgeRows[0]});
+for(const [i,[fields,call,expected]] of edge.entries()){
+ const result=b.parse('industrial',fields);
+ assert.equal(result.call,call);
+ assert.deepEqual([...result.expected],expected);
+ assert.deepEqual([...edgeRuns[i].actual],expected);
+ assert.equal(edgeRuns[i].pass,true);
+ assert.ok(ctx.benchReport('industrial').includes(call));
+}
+assert.equal(b.parse('robot',['0','0.000000001']).call,'tip(0, 1e-9)');
+assert.equal(b.format(b.parse('robot',['90','-90']).expected),'(80, 120)');
+assert.equal(b.parse('iot',['a/+','a/u0']).expected,true);
+assert.ok(b.parse('iot',['#','a/\x00']).error);
+assert.equal(b.measure('robot',['0','0'],{actual:[200,1e-6]}).pass,false);
+assert.equal(b.measure('robot',['0','0'],{actual:[200,9.999e-7]}).pass,true);
 console.log('Bench validation, restore, tolerance and invalid output OK.');
 
