@@ -49,3 +49,21 @@ for(const [q,expected] of [
 ])assert.ok(all.some(g=>g.slug===expected&&api.catalogMatch(g,q)),q);
 assert.ok(!all.some(g=>g.slug.startsWith('gpio')&&api.catalogMatch(g,'PI')));
 console.log(`Guide desk OK · ${all.length} references, course links, exact titles, concept and filter probes`);
+
+const toolPages=all.filter(g=>api.toolFor(g.slug));
+assert.ok(toolPages.length>=14&&toolPages.some(g=>g.slug==='wheel-turn'));
+for(const [q,id] of [
+ ['走圆弧时左右轮的轮速怎么配','wheel-turn'],
+ ['小车循迹来回摆动','line-follow'],
+ ['C 语言遇到未声明函数，怎么确认头文件','sdk-symbol'],
+ ['界面响应时间要求怎么量化','response-time'],
+ ['报错日志发给 AI 要怎么打码','log-minimum'],
+ ['怎么写偶发软件问题的复现报告','bug-report'],
+ ['给 AI 说清楚串口数据解析的需求','serial-contract'],
+ ['温度主题按设备编号分层，只想订阅其中一台','mqtt-exact'],
+ ['每次按键都会连加几次怎么处理','key-debounce']
+]){
+ assert.equal(api.find(q)?.slug,id,q);
+}
+assert.equal(api.catalogMatch(all.find(g=>g.slug==='sdk-symbol'),'undefined reference'),true);
+for(const word of ['PLC 输入输出响应时间','机械臂左转能到吗','工单的完成数量'])assert.equal(api.focus(word),undefined,word);

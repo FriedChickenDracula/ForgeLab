@@ -215,8 +215,11 @@ const catalogSearch=(()=>{
     if(intent.kind==='report')dest.push('docs');
    }
   }
-  const guide=window.GuideDesk?.find(q);
-  if(guide)dest.push('guide/'+guide.slug);
+  const guide=window.GuideDesk?.find(raw)||window.GuideDesk?.find(q);
+  if(guide){
+   if(window.GuideDesk?.focus?.(raw)===guide.slug)dest.unshift('guide/'+guide.slug);
+   else dest.push('guide/'+guide.slug);
+  }
   return [...new Set(dest)];
  }
  function prioritize(data,routes,found){
